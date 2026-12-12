@@ -26,3 +26,6 @@ wheels/
 # Editor and OS files
 #.vscode/
 .DS_Store
+
+#Creds
+creds.md

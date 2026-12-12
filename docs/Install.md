@@ -76,6 +76,16 @@ To stop the bot, press **Ctrl+C**.
 
 Run only one copy of the bot with the same token. Two copies would both answer every member, and post two buttons. So stop the copy on your computer before you start one on a server.
 
+### Run it from VS Code
+
+You can also run the bot in VS Code's debugger, to stop at breakpoints:
+
+1. Install the **Python** extension (it adds the Python Debugger).
+2. Run `uv sync` once, so that the `.venv` folder exists.
+3. Open **Run and Debug** (Ctrl+Shift+D), choose **Run bot**, and press **F5**.
+
+The bot runs with the Python in `.venv`, in the project folder, so it reads the same `.env` file as `uv run main.py`. To stop it, press **Shift+F5**. **Run tests** runs pytest in the debugger the same way.
+
 ## Run the tests
 
 ```sh
