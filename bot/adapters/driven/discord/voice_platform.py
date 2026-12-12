@@ -25,7 +25,6 @@ class DiscordVoicePlatform(VoicePlatform):
         *,
         guild_id: int,
         name: str,
-        topic: str | None,
         user_limit: int,
         in_category_of: int,
     ) -> int:
@@ -35,23 +34,17 @@ class DiscordVoicePlatform(VoicePlatform):
 
         # discord.py creates channels with no permission overwrites, so a channel
         # in a private category would be visible to everyone. Copy the category's.
-        channel = await guild.create_voice_channel(
-            name,
-            category=category,
-            overwrites=category.overwrites if category is not None else {},
-            user_limit=user_limit,
-            reason=AUDIT_LOG_REASON,
+        # Discord limits how many channels a bot can create in a server over 24
+        # hours, and can then refuse for hours.
+        channel = await _within_rate_limit(
+            guild.create_voice_channel(
+                name,
+                category=category,
+                overwrites=category.overwrites if category is not None else {},
+                user_limit=user_limit,
+                reason=AUDIT_LOG_REASON,
+            )
         )
-
-        if topic is not None:
-            try:
-                # Voice channels have no topic. The status is the nearest
-                # equivalent: Discord shows it under the channel's name.
-                await channel.edit(status=topic, reason=AUDIT_LOG_REASON)
-            except Exception:
-                await self._delete(channel)
-                raise
-
         return channel.id
 
     async def delete_channel(self, channel_id: int) -> None:
@@ -107,6 +100,12 @@ class DiscordVoicePlatform(VoicePlatform):
     async def rename_channel(self, channel_id: int, name: str) -> None:
         channel = self._voice_channel(channel_id)
         await _within_rate_limit(channel.edit(name=name, reason=AUDIT_LOG_REASON))
+
+    async def set_topic(self, channel_id: int, topic: str) -> None:
+        channel = self._voice_channel(channel_id)
+        # Voice channels have no topic. The status is the nearest equivalent:
+        # Discord shows it under the channel's name.
+        await _within_rate_limit(channel.edit(status=topic, reason=AUDIT_LOG_REASON))
 
     async def set_user_limit(self, channel_id: int, user_limit: int) -> None:
         channel = self._voice_channel(channel_id)

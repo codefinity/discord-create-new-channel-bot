@@ -29,8 +29,8 @@ The number at the end of the link grants exactly the permissions below. If you b
 | Permission | What the bot uses it for |
 |---|---|
 | View Channels | Seeing the trigger channels, their categories and the channels it creates |
-| Send Messages | Posting the Create channel button and the control panel |
-| Embed Links | Formatting those posts as embeds |
+| Send Messages | Posting the naming prompt and the control panel in new channels, and telling members in a trigger channel why they got no channel |
+| Embed Links | Formatting the naming prompt and the control panel as embeds |
 | Connect | Moving members into channels, and allowing or denying Connect when the host locks a channel |
 | Manage Channels | Creating, renaming, limiting and deleting channels |
 | Manage Roles | Changing who can join when the host locks or unlocks a channel. Channel settings call this **Manage Permissions**. |
@@ -56,10 +56,10 @@ Discord also lets the bot copy a permission only if the bot holds that permissio
 
 ### Create the trigger channels
 
-In each of those categories, create a voice channel, for example "➕ Create a channel". Members join it to get their Create channel button.
+In each of those categories, create a voice channel, for example "➕ Create a channel". Members join it to get their own channel.
 
 - Members need **View Channel** and **Connect** on each trigger channel.
-- Leave the user limit off, because several members may join at once. Each member stays only until they click their button.
+- Leave the user limit off, because several members may join at once. Each member stays only until the bot moves them into their new channel.
 
 ### Copy the trigger channels' IDs
 

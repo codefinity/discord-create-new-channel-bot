@@ -6,7 +6,10 @@ change something; queries only read.
 
 from dataclasses import dataclass
 
-from bot.core.ports.driving.commands.create_channel import CreateChannelUseCase
+from bot.core.ports.driving.commands.create_channel import (
+    CreateChannelUseCase,
+    SetNameAndTopicUseCase,
+)
 from bot.core.ports.driving.commands.host_controls import (
     KickGuestUseCase,
     LockChannelUseCase,
@@ -18,11 +21,11 @@ from bot.core.ports.driving.commands.host_controls import (
 )
 from bot.core.ports.driving.commands.housekeeping import (
     CloseEmptyChannelUseCase,
+    CloseUnnamedChannelUseCase,
     EndDeletedChannelUseCase,
     ReconcileUseCase,
     ReleaseMuteUseCase,
 )
-from bot.core.ports.driving.queries.create_channel import FindHostedChannelUseCase
 from bot.core.ports.driving.queries.host_controls import (
     GetHostedChannelUseCase,
     ListGuestsUseCase,
@@ -34,6 +37,7 @@ class UseCases:
     # --- Commands ---
     # Feature 1
     create_channel: CreateChannelUseCase
+    set_name_and_topic: SetNameAndTopicUseCase
     # Features 3 to 9
     rename_channel: RenameChannelUseCase
     set_user_limit: SetUserLimitUseCase
@@ -44,13 +48,12 @@ class UseCases:
     unmute_guest: UnmuteGuestUseCase
     # Feature 2 and other housekeeping
     close_empty_channel: CloseEmptyChannelUseCase
+    close_unnamed_channel: CloseUnnamedChannelUseCase
     end_deleted_channel: EndDeletedChannelUseCase
     reconcile: ReconcileUseCase
     release_mute: ReleaseMuteUseCase
 
     # --- Queries ---
-    # Feature 1: refuse a member who already hosts a channel before asking for a name
-    find_hosted_channel: FindHostedChannelUseCase
-    # Features 3 to 9: what the control panel's popups and lists show
+    # Features 1 and 3 to 9: what the popups and the control panel's lists show
     get_hosted_channel: GetHostedChannelUseCase
     list_guests: ListGuestsUseCase

@@ -2,5 +2,5 @@
 
 A command changes Discord, the database or the muted guests, and returns at
 most what the caller needs to reply: CreateChannel returns the new channel's
-ID, and RenameChannel the name it set.
+ID, and SetNameAndTopic and RenameChannel the name they set.
 """

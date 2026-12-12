@@ -14,11 +14,13 @@ from dotenv import load_dotenv
 
 from bot.adapters.driven.discord.voice_platform import DiscordVoicePlatform
 from bot.adapters.driven.memory.muted_guests import InMemoryMutedGuests
+from bot.adapters.driven.memory.unnamed_channels import InMemoryUnnamedChannels
 from bot.adapters.driven.sqlite.channel_repository import SqliteChannelRepository
 from bot.adapters.driving.discord.client import TempVoiceClient
 from bot.adapters.driving.discord.use_cases import UseCases
 from bot.core.ports.driven.channel_repository import ChannelRepository
 from bot.core.use_cases.commands.close_empty_channel import CloseEmptyChannel
+from bot.core.use_cases.commands.close_unnamed_channel import CloseUnnamedChannel
 from bot.core.use_cases.commands.create_channel import CreateChannel
 from bot.core.use_cases.commands.end_deleted_channel import EndDeletedChannel
 from bot.core.use_cases.commands.kick_guest import KickGuest
@@ -27,10 +29,10 @@ from bot.core.use_cases.commands.mute_guest import MuteGuest
 from bot.core.use_cases.commands.reconcile import Reconcile
 from bot.core.use_cases.commands.release_mute import ReleaseMute
 from bot.core.use_cases.commands.rename_channel import RenameChannel
+from bot.core.use_cases.commands.set_name_and_topic import SetNameAndTopic
 from bot.core.use_cases.commands.set_user_limit import SetUserLimit
 from bot.core.use_cases.commands.unlock_channel import UnlockChannel
 from bot.core.use_cases.commands.unmute_guest import UnmuteGuest
-from bot.core.use_cases.queries.find_hosted_channel import FindHostedChannel
 from bot.core.use_cases.queries.get_hosted_channel import GetHostedChannel
 from bot.core.use_cases.queries.list_guests import ListGuests
 
@@ -81,10 +83,17 @@ def build_use_cases(
 ) -> UseCases:
     platform = DiscordVoicePlatform(client)
     muted_guests = InMemoryMutedGuests()
+    unnamed_channels = InMemoryUnnamedChannels()
     close_empty_channel = CloseEmptyChannel(platform=platform, repository=repository)
     return UseCases(
         create_channel=CreateChannel(
-            platform=platform, repository=repository, trigger_channel_ids=trigger_channel_ids
+            platform=platform,
+            repository=repository,
+            unnamed_channels=unnamed_channels,
+            trigger_channel_ids=trigger_channel_ids,
+        ),
+        set_name_and_topic=SetNameAndTopic(
+            platform=platform, repository=repository, unnamed_channels=unnamed_channels
         ),
         rename_channel=RenameChannel(platform=platform, repository=repository),
         set_user_limit=SetUserLimit(platform=platform, repository=repository),
@@ -94,10 +103,12 @@ def build_use_cases(
         mute_guest=MuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
         unmute_guest=UnmuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
         close_empty_channel=close_empty_channel,
+        close_unnamed_channel=CloseUnnamedChannel(
+            platform=platform, repository=repository, unnamed_channels=unnamed_channels
+        ),
         end_deleted_channel=EndDeletedChannel(repository=repository),
         reconcile=Reconcile(repository=repository, close_empty_channel=close_empty_channel),
         release_mute=ReleaseMute(platform=platform, muted_guests=muted_guests),
-        find_hosted_channel=FindHostedChannel(platform=platform, repository=repository),
         get_hosted_channel=GetHostedChannel(platform=platform, repository=repository),
         list_guests=ListGuests(platform=platform, repository=repository, muted_guests=muted_guests),
     )

@@ -100,7 +100,7 @@ Also set `DATABASE_PATH=/opt/tempvoice/bot.db`. This keeps the database outside 
 .venv/bin/python main.py
 ```
 
-When the bot logs `Watching trigger channel '<name>' in '<server>'` for each trigger channel, join one of them in Discord. A Create channel button should appear in the channel's text chat.
+When the bot logs `Watching trigger channel '<name>' in '<server>'` for each trigger channel, join one of them in Discord. The bot should create a voice channel called "<your name>'s Room", move you into it, and post a countdown in its text chat.
 
 Press **Ctrl+C** to stop the bot, then type `exit` to leave the bot user's shell.
 
@@ -199,7 +199,10 @@ Copy `bot-backup.db` somewhere off the server.
 |---|---|
 | `systemctl status` shows the service restarting again and again | The bot stops at start-up when a setting is wrong. Find the reason with `journalctl -u tempvoice -n 50`, then see [Check the settings](Configure.md#5-check-the-settings). |
 | The log says `is not a voice channel the bot can see` | One of the IDs in `TRIGGER_CHANNEL_IDS` is wrong, or the bot can't view that channel. |
-| No button appears when you join a trigger channel | The bot can't post in that trigger channel's text chat. Give it Send Messages and Embed Links there. The log shows `Could not post the Create channel button`. |
+| No channel is created when you join a trigger channel | The log shows `Could not create a channel` and the reason. The bot also tells the member in the trigger channel's text chat, if it can post there; if the log shows `Could not post a notice`, give it Send Messages in that channel. |
+| The new channel has no naming prompt, and is deleted after 2 minutes | The bot can't post in the new channel's text chat. Give it Send Messages and Embed Links in the category. The log shows `Could not post the naming prompt`. |
+| No control panel appears after naming the channel | The same cause. The log shows `Could not post the control panel`. |
 | Members are told `I'm missing a permission I need for that` | The bot lacks a permission in the category, or the category grants a permission the bot doesn't hold. See [Choose a category](Configure.md#choose-a-category). |
-| Two buttons or two channels appear for one member | Another copy of the bot is running with the same token, perhaps on your computer. Stop it. |
+| Members are told `Discord isn't letting me create any more channels in this server` | Discord limits how many channels a bot can create in a server in about a day, to a few thousand. Wait until the time the message gives. If it happens after only a few channels, the bot is missing its workaround for a discord.py bug (`bot/adapters/driving/discord/rate_limits.py`); restarting the bot lets it create one more channel. The log shows `Discord refuses to create more channels`. |
+| Two channels are created for one member | Another copy of the bot is running with the same token, perhaps on your computer. Stop it. |
 | `uv: command not found` | uv isn't in `/usr/local/bin`. Repeat step 1. |

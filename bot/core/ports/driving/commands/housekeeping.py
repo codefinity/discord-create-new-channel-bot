@@ -1,7 +1,8 @@
-"""Command ports for the work the bot does by itself in response to Discord events.
+"""Command ports for the work the bot does by itself in response to Discord events or a timer.
 
-Feature 2 (deleting empty channels and recording their end), keeping Discord
-and the database in step, and lifting mutes once a guest has left.
+Feature 2 (deleting empty channels and recording their end), deleting channels
+their host did not name in time, keeping Discord and the database in step, and
+lifting mutes once a guest has left.
 """
 
 from abc import ABC, abstractmethod
@@ -23,6 +24,16 @@ class CloseEmptyChannelUseCase(ABC):
 
         Call it whenever a member leaves a channel. If the channel no longer
         exists, only its end is recorded.
+        """
+
+
+class CloseUnnamedChannelUseCase(ABC):
+    @abstractmethod
+    async def execute(self, channel_id: int) -> None:
+        """Delete the channel and record its end if its host has not named it yet.
+
+        Call it once NAMING_TIME_LIMIT has passed since CreateChannel created
+        the channel. Does nothing if the host has named it, or if it has ended.
         """
 
 

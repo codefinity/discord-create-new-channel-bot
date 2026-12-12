@@ -1,19 +1,31 @@
 """The Discord client: receives events from Discord and hands them to the core (driving adapter)."""
 
+import asyncio
 import logging
 from collections.abc import Awaitable
+from datetime import datetime
 
 import discord
 
-from bot.adapters.driving.discord.ui.create_channel import CreateChannelButton, build_prompt
+from bot.adapters.driving.discord.ui.create_channel import (
+    NamingPromptView,
+    count_down,
+    post_naming_prompt,
+)
 from bot.adapters.driving.discord.ui.host_controls import HostControlsView
+from bot.adapters.driving.discord.rate_limits import refuse_early_only_when_exhausted
+from bot.adapters.driving.discord.ui.messages import creation_failure, creation_refusal
 from bot.adapters.driving.discord.use_cases import UseCases
+from bot.core.domain.errors import DomainError, NotInTriggerChannel, TryAgainLater
+from bot.core.domain.temp_channel import NAMING_TIME_LIMIT
+from bot.core.ports.driving.commands.create_channel import CreateChannelRequest
 from bot.core.ports.driving.commands.housekeeping import ReleaseMuteRequest
 
 log = logging.getLogger(__name__)
 
 # The shortest wait discord.py allows before it raises RateLimited instead of
 # waiting, for example 10 minutes for a third rename. See voice_platform.py.
+# rate_limits.py works around a discord.py bug this setting triggers.
 MAX_RATE_LIMIT_WAIT = 30.0
 
 
@@ -22,14 +34,20 @@ class TempVoiceClient(discord.Client):
         intents = discord.Intents.none()
         intents.guilds = True  # channels and categories
         intents.voice_states = True  # who joins and leaves voice channels
+        refuse_early_only_when_exhausted()
         super().__init__(intents=intents, max_ratelimit_timeout=MAX_RATE_LIMIT_WAIT)
         self.trigger_channel_ids = trigger_channel_ids
         self._use_cases: UseCases | None = None
-        # The prompt posted for each member in a trigger channel, so it can be
-        # removed when they leave (including when they are moved into their new
-        # channel). A member is in one voice channel at a time, so they have at
-        # most one prompt. Prompts posted before a restart are not tracked.
-        self._prompts: dict[int, tuple[discord.Message, discord.ui.View]] = {}
+        # The notice posted in a trigger channel for a member who got no channel
+        # there, so it can be removed when they leave. A member is in one voice
+        # channel at a time, so they have at most one notice. Notices posted
+        # before a restart are not tracked.
+        self._notices: dict[int, discord.Message] = {}
+        # The timers that delete each new channel unless its host names it in
+        # time. asyncio keeps only weak references to tasks, so they are kept
+        # here until they finish. A restart loses them, and the channels they
+        # were for are kept.
+        self._countdowns: set[asyncio.Task[None]] = set()
 
     # The use cases need a VoicePlatform, which needs this client, so main.py
     # sets them after creating the client instead of passing them in.
@@ -44,10 +62,10 @@ class TempVoiceClient(discord.Client):
         self._use_cases = use_cases
 
     async def setup_hook(self) -> None:
-        # Lets Create channel buttons posted before a restart keep working.
-        self.add_dynamic_items(CreateChannelButton)
-        # Handles clicks on every control panel, including panels posted before a restart.
+        # Handle clicks on every control panel and naming prompt, including
+        # those posted before a restart.
         self.add_view(HostControlsView())
+        self.add_view(NamingPromptView())
 
     async def on_ready(self) -> None:
         for channel_id in sorted(self.trigger_channel_ids):
@@ -74,11 +92,10 @@ class TempVoiceClient(discord.Client):
             return  # Muted, deafened, started a stream...: they did not move.
 
         if not member.bot:
+            if before_id in self.trigger_channel_ids:
+                await self._remove_notice(member.id)
             if after_id in self.trigger_channel_ids and isinstance(after.channel, discord.VoiceChannel):
-                # Also removes their prompt in another trigger channel they came from.
-                await self._post_prompt(member, after.channel)
-            elif before_id in self.trigger_channel_ids:
-                await self._remove_prompt(member.id)
+                await self._create_channel(member, after.channel)
 
         await _log_failure(
             "release a mute",
@@ -96,37 +113,98 @@ class TempVoiceClient(discord.Client):
             "record a deleted channel", self.use_cases.end_deleted_channel.execute(channel.id)
         )
 
-    async def _post_prompt(self, member: discord.Member, channel: discord.VoiceChannel) -> None:
-        embed, view = build_prompt(member)
+    async def _create_channel(self, member: discord.Member, trigger: discord.VoiceChannel) -> None:
+        """Create a channel named after a member who joined a trigger channel, and move them in."""
+        request = CreateChannelRequest(
+            guild_id=member.guild.id,
+            member_id=member.id,
+            member_name=member.display_name,
+            trigger_channel_id=trigger.id,
+        )
         try:
-            message = await channel.send(
-                content=member.mention,
-                embed=embed,
-                view=view,
-                allowed_mentions=discord.AllowedMentions(users=[member]),
+            channel_id = await self.use_cases.create_channel.execute(request)
+        except NotInTriggerChannel:
+            return  # They left before their channel was ready, and it was deleted.
+        except DomainError as error:
+            if isinstance(error, TryAgainLater):
+                log.warning(
+                    "Discord refuses to create more channels in %r for %.0f seconds",
+                    member.guild.name,
+                    error.retry_after,
+                )
+            await self._post_notice(member, trigger, creation_refusal(error))
+            return
+        except Exception as error:
+            log.exception("Could not create a channel for %s", member)
+            await self._post_notice(member, trigger, creation_failure(error))
+            return
+
+        # The control panel is posted once the host has named the channel.
+        deadline = discord.utils.utcnow() + NAMING_TIME_LIMIT
+        prompt: discord.Message | None = None
+        channel = self.get_channel(channel_id)
+        try:
+            if not isinstance(channel, discord.VoiceChannel):
+                raise LookupError(f"Voice channel {channel_id} not found")
+            prompt = await post_naming_prompt(channel, member, deadline)
+        except (discord.HTTPException, LookupError):
+            log.exception(
+                "Could not post the naming prompt in channel %s, which will be deleted "
+                "when its naming time runs out",
+                channel_id,
+            )
+        # The countdown runs whether or not the prompt could be posted: a
+        # channel whose host has not named it in time is deleted either way.
+        self._start_countdown(channel_id, deadline, prompt)
+
+    def _start_countdown(
+        self, channel_id: int, deadline: datetime, prompt: discord.Message | None
+    ) -> None:
+        task = asyncio.create_task(self._count_down(channel_id, deadline, prompt))
+        self._countdowns.add(task)
+        task.add_done_callback(self._countdowns.discard)
+
+    async def _count_down(
+        self, channel_id: int, deadline: datetime, prompt: discord.Message | None
+    ) -> None:
+        """Redraw the prompt's countdown, then delete the channel unless its host has named it."""
+        if prompt is not None:
+            await _log_failure("redraw a countdown", count_down(prompt, deadline))
+        await asyncio.sleep(max(0.0, (deadline - discord.utils.utcnow()).total_seconds()))
+        await _log_failure(
+            "close an unnamed channel", self.use_cases.close_unnamed_channel.execute(channel_id)
+        )
+
+    async def _post_notice(self, member: discord.Member, trigger: discord.VoiceChannel, text: str) -> None:
+        """Tell a member why they got no channel, in the trigger channel's text chat.
+
+        Joining a voice channel is not an interaction, so the bot cannot reply
+        to them alone. The notice mentions them, and is deleted when they leave.
+        """
+        try:
+            message = await trigger.send(
+                f"{member.mention} {text}", allowed_mentions=discord.AllowedMentions(users=[member])
             )
         except discord.HTTPException:
-            log.exception("Could not post the Create channel button in %r", channel.name)
+            log.exception("Could not post a notice in %r", trigger.name)
             return
 
-        await self._remove_prompt(member.id)  # In case an older one is still there.
-        self._prompts[member.id] = (message, view)
-        if member.id not in channel.voice_states:
-            # They left while the prompt was being posted.
-            await self._remove_prompt(member.id)
+        await self._remove_notice(member.id)  # In case an older one is still there.
+        self._notices[member.id] = message
+        if member.id not in trigger.voice_states:
+            # They left while the notice was being posted.
+            await self._remove_notice(member.id)
 
-    async def _remove_prompt(self, member_id: int) -> None:
-        prompt = self._prompts.pop(member_id, None)
-        if prompt is None:
+    async def _remove_notice(self, member_id: int) -> None:
+        message = self._notices.pop(member_id, None)
+        if message is None:
             return
-        message, view = prompt
-        view.stop()
         try:
             await message.delete()
         except discord.NotFound:
             pass  # Already deleted.
         except discord.HTTPException:
-            log.warning("Could not delete the Create channel prompt %s", message.id, exc_info=True)
+            log.warning("Could not delete the notice %s", message.id, exc_info=True)
 
 
 async def _log_failure(what: str, work: Awaitable[None]) -> None:

@@ -1,13 +1,13 @@
 # Temporary voice channel bot for Discord
 
-This Discord bot lets members create their own voice channels when they need them. A member joins a "create" voice channel and picks a name and topic. The bot then creates the channel, moves the member into it and makes them its host. The host controls the channel with a panel of buttons, and the bot deletes the channel when the last person leaves.
+This Discord bot lets members create their own voice channels when they need them. A member joins a "create" voice channel, and the bot creates a channel for them, moves them into it and makes them its host. The member then picks the channel's name and topic in a popup. The host controls the channel with a panel of buttons, and the bot deletes the channel when the last person leaves.
 
 ## How it works
 
-1. A member joins a **trigger channel**, one of the voice channels you choose. The bot posts a **Create channel** button in that channel's text chat. Only that member can use the button.
-2. The member clicks the button. A popup asks for the channel's name and topic.
-3. The bot creates the voice channel in that trigger channel's category, with the category's permissions and a user limit of 5. Voice channels have no topic, so the bot shows the topic as the channel's status, under its name. The bot moves the member into the channel and makes them its host.
-4. The bot posts a control panel in the new channel's text chat.
+1. A member joins a **trigger channel**, one of the voice channels you choose. The bot creates a voice channel called "<their name>'s Room" in that trigger channel's category, with the category's permissions and a user limit of 5. It moves the member into the channel and makes them its host.
+2. In the new channel's text chat, the bot posts a message that asks the host to name the channel, with a countdown: the host has **2 minutes**. A bar of coloured squares shrinks and turns from green to yellow to red, next to the time left, redrawn every 5 seconds.
+3. The host clicks **Change name and topic**. A popup asks for the channel's name and topic, and the bot applies them when the host clicks **Submit**. Voice channels have no topic, so the bot shows the topic as the channel's status, under its name. The bot then replaces the message with a control panel.
+4. If the host hasn't submitted the popup when the 2 minutes are up, the bot deletes the channel, and everyone in it is disconnected.
 5. When everyone has left, the bot deletes the channel.
 
 You can have several trigger channels, for example one per category, or one in each server the bot is in. Each one creates channels in its own category.
@@ -29,13 +29,16 @@ Everyone in the channel can see the control panel, but only the host can use it.
 ## Limitations
 
 - The bot keeps mutes in memory only, so a restart forgets them. A guest who is muted when the bot restarts stays server-muted until a moderator unmutes them.
-- A member can host only one channel at a time. If they leave their channel while others stay in it, they can't create a new one until it ends.
+- Discord limits how many channels a bot can create in each server in about a day, to a few thousand. If a server ever reaches it, members who join a trigger channel are told when they can try again.
+- The bot also keeps the 2-minute countdowns in memory. If it restarts during a countdown, it keeps that channel, even if the host never names it.
+- A member can host only one channel at a time. If they leave their channel while others stay in it, they can't create a new one until it ends. If they join a trigger channel meanwhile, the bot tells them so in its text chat.
+- The host sets the topic when naming the channel. Afterwards, Rename changes only the name.
 - The host stays the host even after leaving. Nobody else can use the controls.
 - If the bot is offline when a channel empties, it deletes the channel when it starts again.
 
 ## What the bot stores
 
-The bot keeps a small SQLite database with one row for each channel it created. Each row holds the channel's ID, the server's ID, the host's user ID, the name and topic the channel was created with, and when the channel started and ended. Rows are kept after their channel ends. The bot does not store messages, mutes, or which guests were in a channel.
+The bot keeps a small SQLite database with one row for each channel it created. Each row holds the channel's ID, the server's ID, the host's user ID, the name the channel was created with (its host's name), and when the channel started and ended. Rows are kept after their channel ends. The bot does not store messages, mutes, or which guests were in a channel.
 
 ## Getting started
 

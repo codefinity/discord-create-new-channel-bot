@@ -62,13 +62,13 @@ class HostControlsView(discord.ui.View):
 
     @discord.ui.button(label="Rename", custom_id="tempvoice:rename", row=0)
     async def rename(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        channel = await _hosted_channel(interaction)
+        channel = await hosted_channel(interaction)
         if channel is not None:
             await interaction.response.send_modal(RenameModal(channel.name))
 
     @discord.ui.button(label="Set limit", custom_id="tempvoice:limit", row=0)
     async def set_limit(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        channel = await _hosted_channel(interaction)
+        channel = await hosted_channel(interaction)
         if channel is not None:
             await interaction.response.send_modal(UserLimitModal(channel.user_limit))
 
@@ -102,7 +102,7 @@ def _host_request(interaction: discord.Interaction) -> HostActionRequest:
     return HostActionRequest(channel_id=cast(int, interaction.channel_id), actor_id=interaction.user.id)
 
 
-async def _hosted_channel(interaction: discord.Interaction) -> HostedChannel | None:
+async def hosted_channel(interaction: discord.Interaction) -> HostedChannel | None:
     """Return the channel to fill in a popup, or refuse a member who is not the host."""
     request = GetHostedChannelRequest(
         channel_id=cast(int, interaction.channel_id), actor_id=interaction.user.id
@@ -292,7 +292,7 @@ class GuestPicker(discord.ui.View):
         try:
             await self._control.use_case(client_of(interaction).use_cases).execute(request)
         except DomainError as error:
-            message = explain(error, interaction)
+            message = explain(error)
         else:
             message = self._control.done.format(guest=f"<@{guest_id}>")
         await interaction.edit_original_response(

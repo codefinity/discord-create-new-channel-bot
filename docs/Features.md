@@ -3,19 +3,21 @@
 ## 1. Create new voice channel
 When a member joins one of the voice channels whose ids are listed in the .env file (the trigger channels), it should
 
-a. Post a message with a "Create channel" button in that trigger channel's text chat. Only the member who joined can use the button.
-b. When the member clicks the button, ask for the Channel name and topic in a popup. (Discord only lets a bot open a popup in reply to a click or a command, not when someone joins a voice channel.)
-c. When the member fills that and clicks on create, create a new channel with the name and topic in that trigger channel's category, move the member into it and make them its host. Discord voice channels have no topic, so the topic is set as the channel's status, which Discord shows under the channel's name.
-d. Set the initial number of guests allowed to 5.
-e. Record when the channel started.
-f. A member can host only one channel at a time. If they already host a channel that still has people in it, the bot refuses when they click the button, before the popup opens, and links to that channel. They can create a new one once everyone has left it. If their old channel has nobody in it, or no longer exists (for example, it emptied while the bot was offline), the bot closes it and creates the new one.
+a. Create a new voice channel in that trigger channel's category, called "<member>'s Room" for now, with the member's name in the server (for example "Nikhil's Room"). Move the member into it and make them its host.
+b. Set the initial number of guests allowed to 5.
+c. Record when the channel started.
+d. Post a message in the new channel's text chat that asks the host to choose the channel's name and topic, with a "Change name and topic" button. Only the host can use it. (Discord only lets a bot open a popup in reply to a click or a command, not when someone joins a voice channel, so the popup needs this button.) The message shows a countdown of the 2 minutes the host has to do so (see g): a bar of 10 squares and the time left (2:00, 1:55, ...), redrawn every 5 seconds. The bar shrinks as time runs out, and turns from green to yellow (from 1:00) to red (in the last 20 seconds). The message also gives the time at which the channel will be deleted.
+e. When the host clicks the button, ask for the channel name and topic in a popup, with the current name filled in. When they submit it, rename the channel, set its topic, delete the message, and post the control panel (see Host controls). Discord labels the popup's button "Submit", and a bot cannot change that label. Discord voice channels have no topic, so the topic is set as the channel's status, which Discord shows under the channel's name. A blank topic leaves the channel without one.
+f. A member can host only one channel at a time. If they already host a channel that still has people in it, the bot creates no channel. It tells them so in the trigger channel's text chat, with a link to their channel, and deletes that message when they leave the trigger channel. They can get a new channel once everyone has left the old one. If their old channel has nobody in it, or no longer exists (for example, it emptied while the bot was offline), the bot closes it and creates the new one.
+Discord limits how many channels a bot can create in a server in about a day (a few thousand). If the limit is reached, the bot creates no channel, and tells the member in the trigger channel's text chat when they can try again (the same message as in f, deleted when they leave).
+g. If the host has not submitted the popup within 2 minutes of the channel's creation, delete the channel, which disconnects everyone in it, and record its end. Submitting it in time keeps the channel, even if Discord then refuses the rename. The bot remembers which channels are waiting for a name only in memory, so if it restarts during those 2 minutes, it keeps the channel.
 
 ## 2. Delete the voice channel
 When everyone leaves the voice channel, the channel should automatically get deleted, and the bot should record when it ended.
 If an admin deletes the channel by hand, or the channel empties while the bot is offline, the bot records the end when it notices (see Architecture.md).
 
 ## Host controls (features 3 to 9)
-When the channel is created, the bot posts a control panel in its text chat with these buttons: Rename, Set limit, Lock, Unlock, Kick, Mute and Unmute. Everyone in the channel can see the panel, but only the host can use it; anyone else who clicks gets a private refusal.
+Once the host has named the channel (feature 1e), the bot posts a control panel in its text chat with these buttons: Rename, Set limit, Lock, Unlock, Kick, Mute and Unmute. Everyone in the channel can see the panel, but only the host can use it; anyone else who clicks gets a private refusal.
 
 ## 3. Rename the channel
 The host can rename the channel

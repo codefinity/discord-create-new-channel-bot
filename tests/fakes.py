@@ -4,6 +4,7 @@ from bot.core.domain.errors import TryAgainLater
 from bot.core.domain.temp_channel import TempChannel
 from bot.core.ports.driven.channel_repository import ChannelRepository
 from bot.core.ports.driven.muted_guests import MutedGuests
+from bot.core.ports.driven.unnamed_channels import UnnamedChannels
 from bot.core.ports.driven.voice_platform import VoiceChannelState, VoiceMember, VoicePlatform
 
 GUILD_ID = 1
@@ -26,16 +27,18 @@ class FakePlatform(VoicePlatform):
         self.server_muted: set[int] = set()
         self.names: dict[int, str] = {}  # member ID -> display name, if not 'Member <ID>'
         self.after_create = lambda: None  # lets a test act while a channel is created
+        self.create_error: Exception | None = None
         self.move_error: Exception | None = None
         self.rate_limited = False
         self._last_id = 500
 
-    async def create_voice_channel(self, *, guild_id, name, topic, user_limit, in_category_of):
+    async def create_voice_channel(self, *, guild_id, name, user_limit, in_category_of):
+        if self.create_error is not None:
+            raise self.create_error
         self._last_id += 1
         settings = {
             "guild_id": guild_id,
             "name": name,
-            "topic": topic,
             "user_limit": user_limit,
             "in_category_of": in_category_of,
         }
@@ -86,6 +89,9 @@ class FakePlatform(VoicePlatform):
         if self.rate_limited:
             raise TryAgainLater(600.0)
         self.channels[channel_id]["name"] = name
+
+    async def set_topic(self, channel_id, topic):
+        self.channels[channel_id]["topic"] = topic
 
     async def set_user_limit(self, channel_id, user_limit):
         self.channels[channel_id]["user_limit"] = user_limit
@@ -152,6 +158,20 @@ class FakeMutedGuests(MutedGuests):
 
     async def remove(self, member_id):
         self.channels.pop(member_id, None)
+
+
+class FakeUnnamedChannels(UnnamedChannels):
+    def __init__(self) -> None:
+        self.channel_ids: set[int] = set()
+
+    async def add(self, channel_id):
+        self.channel_ids.add(channel_id)
+
+    async def remove(self, channel_id):
+        if channel_id not in self.channel_ids:
+            return False
+        self.channel_ids.remove(channel_id)
+        return True
 
 
 def open_channel(

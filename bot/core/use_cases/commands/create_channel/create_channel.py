@@ -1,13 +1,9 @@
-"""Feature 1: create a temporary voice channel for a member in a trigger channel."""
+"""Feature 1: create a temporary voice channel for a member who joined a trigger channel."""
 
 from bot.core.domain.errors import AlreadyHostsChannel, NotInTriggerChannel
-from bot.core.domain.temp_channel import (
-    STARTING_USER_LIMIT,
-    TempChannel,
-    clean_name,
-    clean_topic,
-)
+from bot.core.domain.temp_channel import STARTING_USER_LIMIT, TempChannel, temporary_name
 from bot.core.ports.driven.channel_repository import ChannelRepository
+from bot.core.ports.driven.unnamed_channels import UnnamedChannels
 from bot.core.ports.driven.voice_platform import VoicePlatform
 from bot.core.ports.driving.commands.create_channel import CreateChannelRequest, CreateChannelUseCase
 from bot.core.use_cases.empty_channels import close_if_empty
@@ -19,15 +15,15 @@ class CreateChannel(CreateChannelUseCase):
         *,
         platform: VoicePlatform,
         repository: ChannelRepository,
+        unnamed_channels: UnnamedChannels,
         trigger_channel_ids: frozenset[int],
     ) -> None:
         self._platform = platform
         self._repository = repository
+        self._unnamed_channels = unnamed_channels
         self._trigger_channel_ids = trigger_channel_ids
 
     async def execute(self, request: CreateChannelRequest) -> int:
-        name = clean_name(request.name)
-        topic = clean_topic(request.topic)
         if request.trigger_channel_id not in self._trigger_channel_ids:
             raise NotInTriggerChannel
         if not await self._is_in_trigger_channel(request):
@@ -43,12 +39,13 @@ class CreateChannel(CreateChannelUseCase):
         ):
             raise AlreadyHostsChannel(hosted.channel_id)
 
-        # The order comes from Architecture.md: create the channel in Discord,
-        # save its row, then move the host in.
+        # The channel is named after its host until they choose a name and topic
+        # (SetNameAndTopic). The order comes from Architecture.md: create the
+        # channel in Discord, save its row, then move the host in.
+        name = temporary_name(request.member_name)
         channel_id = await self._platform.create_voice_channel(
             guild_id=request.guild_id,
             name=name,
-            topic=topic,
             user_limit=STARTING_USER_LIMIT,
             in_category_of=request.trigger_channel_id,
         )
@@ -60,7 +57,7 @@ class CreateChannel(CreateChannelUseCase):
                     guild_id=request.guild_id,
                     host_id=request.member_id,
                     name=name,
-                    topic=topic,
+                    topic=None,
                 )
             )
         except Exception:
@@ -86,6 +83,8 @@ class CreateChannel(CreateChannelUseCase):
             await self._close(channel_id)
             raise NotInTriggerChannel
 
+        # The host now has NAMING_TIME_LIMIT to name it (CloseUnnamedChannel).
+        await self._unnamed_channels.add(channel_id)
         return channel_id
 
     async def _is_in_trigger_channel(self, request: CreateChannelRequest) -> bool:

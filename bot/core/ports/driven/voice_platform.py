@@ -33,14 +33,14 @@ class VoicePlatform(ABC):
         *,
         guild_id: int,
         name: str,
-        topic: str | None,
         user_limit: int,
         in_category_of: int,
     ) -> int:
         """Create a voice channel in the same category as another channel, and return its ID.
 
         Either the channel is created with all its settings, or nothing is left
-        behind and an exception is raised.
+        behind and an exception is raised. Raises TryAgainLater while Discord
+        refuses to create more channels in the server, which can last hours.
         """
 
     @abstractmethod
@@ -70,6 +70,13 @@ class VoicePlatform(ABC):
     @abstractmethod
     async def rename_channel(self, channel_id: int, name: str) -> None:
         """Rename a channel."""
+
+    @abstractmethod
+    async def set_topic(self, channel_id: int, topic: str) -> None:
+        """Set the text Discord shows under the channel's name.
+
+        Voice channels have no topic, so this sets the channel's status.
+        """
 
     @abstractmethod
     async def set_user_limit(self, channel_id: int, user_limit: int) -> None:
