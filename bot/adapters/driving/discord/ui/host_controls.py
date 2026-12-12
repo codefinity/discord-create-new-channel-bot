@@ -1,0 +1,306 @@
+"""Discord UI for features 3 to 9: the host's control panel, and the popups and lists it opens.
+
+The panel is posted in the new channel's text chat. Its buttons have fixed
+custom IDs, and the channel they act on is the channel the panel is in.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, cast
+
+import discord
+
+from bot.adapters.driving.discord.ui.messages import (
+    client_of,
+    explain,
+    refuse,
+    reply,
+    report_failure,
+)
+from bot.adapters.driving.discord.use_cases import UseCases
+from bot.core.domain.errors import DomainError, InvalidUserLimit
+from bot.core.domain.temp_channel import NAME_MAX_LENGTH, USER_LIMIT_MAX
+from bot.core.ports.driving.commands.host_controls import (
+    GuestActionRequest,
+    HostActionRequest,
+    KickGuestUseCase,
+    MuteGuestUseCase,
+    RenameChannelRequest,
+    SetUserLimitRequest,
+    UnmuteGuestUseCase,
+)
+from bot.core.ports.driving.queries.host_controls import (
+    GetHostedChannelRequest,
+    Guest,
+    GuestAction,
+    HostedChannel,
+    ListGuestsRequest,
+)
+
+# A Discord select menu can list at most 25 options.
+MAX_LISTED_GUESTS = 25
+
+
+async def post_control_panel(channel: discord.VoiceChannel, host: discord.abc.User) -> None:
+    """Post the control panel in the channel's text chat."""
+    embed = discord.Embed(
+        title="Channel controls",
+        description=f"{host.mention} hosts this channel. Only they can use these buttons.",
+        colour=discord.Colour.blurple(),
+    )
+    view = HostControlsView()
+    await channel.send(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+    # The HostControlsView registered in setup_hook handles clicks on every
+    # panel, including panels posted before a restart. Stop this copy so
+    # discord.py does not keep a view in memory for every panel ever posted.
+    view.stop()
+
+
+class HostControlsView(discord.ui.View):
+    def __init__(self) -> None:
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Rename", custom_id="tempvoice:rename", row=0)
+    async def rename(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        channel = await _hosted_channel(interaction)
+        if channel is not None:
+            await interaction.response.send_modal(RenameModal(channel.name))
+
+    @discord.ui.button(label="Set limit", custom_id="tempvoice:limit", row=0)
+    async def set_limit(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        channel = await _hosted_channel(interaction)
+        if channel is not None:
+            await interaction.response.send_modal(UserLimitModal(channel.user_limit))
+
+    @discord.ui.button(label="Lock", custom_id="tempvoice:lock", row=0)
+    async def lock(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await _set_locked(interaction, locked=True)
+
+    @discord.ui.button(label="Unlock", custom_id="tempvoice:unlock", row=0)
+    async def unlock(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await _set_locked(interaction, locked=False)
+
+    @discord.ui.button(label="Kick", style=discord.ButtonStyle.danger, custom_id="tempvoice:kick", row=1)
+    async def kick(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await _pick_guest(interaction, KICK)
+
+    @discord.ui.button(label="Mute", custom_id="tempvoice:mute", row=1)
+    async def mute(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await _pick_guest(interaction, MUTE)
+
+    @discord.ui.button(label="Unmute", custom_id="tempvoice:unmute", row=1)
+    async def unmute(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await _pick_guest(interaction, UNMUTE)
+
+    async def on_error(
+        self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item[Any], /
+    ) -> None:
+        await report_failure(interaction, error)
+
+
+def _host_request(interaction: discord.Interaction) -> HostActionRequest:
+    return HostActionRequest(channel_id=cast(int, interaction.channel_id), actor_id=interaction.user.id)
+
+
+async def _hosted_channel(interaction: discord.Interaction) -> HostedChannel | None:
+    """Return the channel to fill in a popup, or refuse a member who is not the host."""
+    request = GetHostedChannelRequest(
+        channel_id=cast(int, interaction.channel_id), actor_id=interaction.user.id
+    )
+    try:
+        return await client_of(interaction).use_cases.get_hosted_channel.execute(request)
+    except DomainError as error:
+        await refuse(interaction, error)
+        return None
+
+
+# --- Features 6 and 7: lock and unlock ----------------------------------------
+
+
+async def _set_locked(interaction: discord.Interaction, *, locked: bool) -> None:
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    use_cases = client_of(interaction).use_cases
+    use_case = use_cases.lock_channel if locked else use_cases.unlock_channel
+    try:
+        await use_case.execute(_host_request(interaction))
+    except DomainError as error:
+        await refuse(interaction, error)
+        return
+    if locked:
+        await reply(interaction, "Locked. Nobody new can join except you; everyone here can stay.")
+    else:
+        await reply(interaction, "Unlocked. Anyone who could join before can join again.")
+
+
+# --- Feature 3: rename --------------------------------------------------------
+
+
+class RenameModal(discord.ui.Modal, title="Rename your channel"):
+    def __init__(self, current_name: str) -> None:
+        super().__init__()
+        self.new_name: discord.ui.TextInput = discord.ui.TextInput(
+            default=current_name[:NAME_MAX_LENGTH], min_length=1, max_length=NAME_MAX_LENGTH
+        )
+        self.add_item(discord.ui.Label(text="New name", component=self.new_name))
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        request = RenameChannelRequest(
+            channel_id=cast(int, interaction.channel_id),
+            actor_id=interaction.user.id,
+            name=self.new_name.value,
+        )
+        try:
+            name = await client_of(interaction).use_cases.rename_channel.execute(request)
+        except DomainError as error:
+            await refuse(interaction, error)
+            return
+        await reply(interaction, f"Renamed the channel to **{discord.utils.escape_markdown(name)}**.")
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, /) -> None:
+        await report_failure(interaction, error)
+
+
+# --- Feature 4: user limit ----------------------------------------------------
+
+
+class UserLimitModal(discord.ui.Modal, title="Set the user limit"):
+    def __init__(self, current_limit: int) -> None:
+        super().__init__()
+        self.user_limit: discord.ui.TextInput = discord.ui.TextInput(
+            default=str(current_limit), min_length=1, max_length=len(str(USER_LIMIT_MAX))
+        )
+        self.add_item(
+            discord.ui.Label(
+                text="Maximum number of people",
+                description=f"0 to {USER_LIMIT_MAX}. 0 means no limit.",
+                component=self.user_limit,
+            )
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        text = self.user_limit.value.strip()
+        if not text.isdecimal():
+            await refuse(interaction, InvalidUserLimit())
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        request = SetUserLimitRequest(
+            channel_id=cast(int, interaction.channel_id),
+            actor_id=interaction.user.id,
+            user_limit=int(text),
+        )
+        try:
+            await client_of(interaction).use_cases.set_user_limit.execute(request)
+        except DomainError as error:
+            await refuse(interaction, error)
+            return
+        if request.user_limit == 0:
+            await reply(interaction, "Removed the user limit.")
+        else:
+            await reply(interaction, f"Set the user limit to {request.user_limit}.")
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, /) -> None:
+        await report_failure(interaction, error)
+
+
+# --- Features 5, 8 and 9: kick, mute and unmute a guest -----------------------
+
+
+GuestUseCase = KickGuestUseCase | MuteGuestUseCase | UnmuteGuestUseCase
+
+
+@dataclass(frozen=True)
+class GuestControl:
+    """A button that lists guests and acts on the one the host picks."""
+
+    action: GuestAction  # which guests the ListGuests query returns
+    verb: str
+    done: str  # {guest} is replaced with a mention of the guest
+    use_case: Callable[[UseCases], GuestUseCase]
+
+
+KICK = GuestControl(
+    action=GuestAction.KICK,
+    verb="kick",
+    done="Kicked {guest}.",
+    use_case=lambda use_cases: use_cases.kick_guest,
+)
+MUTE = GuestControl(
+    action=GuestAction.MUTE,
+    verb="mute",
+    done="Muted {guest}. The mute is lifted when they leave this channel.",
+    use_case=lambda use_cases: use_cases.mute_guest,
+)
+UNMUTE = GuestControl(
+    action=GuestAction.UNMUTE,
+    verb="unmute",
+    done="Unmuted {guest}.",
+    use_case=lambda use_cases: use_cases.unmute_guest,
+)
+
+
+async def _pick_guest(interaction: discord.Interaction, control: GuestControl) -> None:
+    request = ListGuestsRequest(
+        channel_id=cast(int, interaction.channel_id),
+        actor_id=interaction.user.id,
+        action=control.action,
+    )
+    try:
+        guests = await client_of(interaction).use_cases.list_guests.execute(request)
+    except DomainError as error:
+        await refuse(interaction, error)
+        return
+    if not guests:
+        await reply(interaction, f"There's nobody in this channel you can {control.verb}.")
+        return
+    await interaction.response.send_message(
+        f"Who do you want to {control.verb}?", view=GuestPicker(control, guests), ephemeral=True
+    )
+
+
+class GuestPicker(discord.ui.View):
+    """A list of guests, shown only to the host, to choose who to kick, mute or unmute."""
+
+    def __init__(self, control: GuestControl, guests: list[Guest]) -> None:
+        super().__init__(timeout=120)
+        self._control = control
+        placeholder = f"Choose who to {control.verb}"
+        if len(guests) <= MAX_LISTED_GUESTS:
+            self._select: discord.ui.Select | discord.ui.UserSelect = discord.ui.Select(
+                placeholder=placeholder,
+                options=[
+                    discord.SelectOption(label=guest.display_name[:100], value=str(guest.member_id))
+                    for guest in guests
+                ],
+            )
+        else:
+            # Too many to list: let the host search members instead.
+            self._select = discord.ui.UserSelect(placeholder=placeholder)
+        self._select.callback = self._chosen
+        self.add_item(self._select)
+
+    async def _chosen(self, interaction: discord.Interaction) -> None:
+        [choice] = self._select.values
+        guest_id = int(choice) if isinstance(choice, str) else choice.id
+        await interaction.response.defer()
+        request = GuestActionRequest(
+            channel_id=cast(int, interaction.channel_id),
+            actor_id=interaction.user.id,
+            guest_id=guest_id,
+        )
+        try:
+            await self._control.use_case(client_of(interaction).use_cases).execute(request)
+        except DomainError as error:
+            message = explain(error, interaction)
+        else:
+            message = self._control.done.format(guest=f"<@{guest_id}>")
+        await interaction.edit_original_response(
+            content=message, view=None, allowed_mentions=discord.AllowedMentions.none()
+        )
+        self.stop()
+
+    async def on_error(
+        self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item[Any], /
+    ) -> None:
+        await report_failure(interaction, error)

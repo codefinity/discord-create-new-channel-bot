@@ -1,0 +1,127 @@
+"""Starts the bot.
+
+This is the composition root: the only place that reads the configuration and
+decides which adapters the core uses.
+"""
+
+import asyncio
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+import discord
+from dotenv import load_dotenv
+
+from bot.adapters.driven.discord.voice_platform import DiscordVoicePlatform
+from bot.adapters.driven.memory.muted_guests import InMemoryMutedGuests
+from bot.adapters.driven.sqlite.channel_repository import SqliteChannelRepository
+from bot.adapters.driving.discord.client import TempVoiceClient
+from bot.adapters.driving.discord.use_cases import UseCases
+from bot.core.ports.driven.channel_repository import ChannelRepository
+from bot.core.use_cases.commands.close_empty_channel import CloseEmptyChannel
+from bot.core.use_cases.commands.create_channel import CreateChannel
+from bot.core.use_cases.commands.end_deleted_channel import EndDeletedChannel
+from bot.core.use_cases.commands.kick_guest import KickGuest
+from bot.core.use_cases.commands.lock_channel import LockChannel
+from bot.core.use_cases.commands.mute_guest import MuteGuest
+from bot.core.use_cases.commands.reconcile import Reconcile
+from bot.core.use_cases.commands.release_mute import ReleaseMute
+from bot.core.use_cases.commands.rename_channel import RenameChannel
+from bot.core.use_cases.commands.set_user_limit import SetUserLimit
+from bot.core.use_cases.commands.unlock_channel import UnlockChannel
+from bot.core.use_cases.commands.unmute_guest import UnmuteGuest
+from bot.core.use_cases.queries.find_hosted_channel import FindHostedChannel
+from bot.core.use_cases.queries.get_hosted_channel import GetHostedChannel
+from bot.core.use_cases.queries.list_guests import ListGuests
+
+
+@dataclass(frozen=True)
+class Settings:
+    token: str
+    trigger_channel_ids: frozenset[int]
+    database_path: Path
+
+
+def parse_channel_ids(raw: str) -> frozenset[int]:
+    """Parse channel IDs separated by commas, or raise ValueError.
+
+    Spaces and empty entries (such as a trailing comma) are ignored.
+    """
+    entries = [entry.strip() for entry in raw.split(",") if entry.strip()]
+    if not entries or not all(entry.isdecimal() for entry in entries):
+        raise ValueError(f"not a list of channel IDs: {raw!r}")
+    return frozenset(int(entry) for entry in entries)
+
+
+def load_settings() -> Settings:
+    """Read the settings from the environment, after loading them from .env."""
+    load_dotenv()
+
+    token = os.getenv("DISCORD_TOKEN", "").strip()
+    if not token:
+        raise SystemExit("DISCORD_TOKEN is not set. Add the bot's token to the .env file.")
+
+    try:
+        trigger_channel_ids = parse_channel_ids(os.getenv("TRIGGER_CHANNEL_IDS", ""))
+    except ValueError:
+        raise SystemExit(
+            "TRIGGER_CHANNEL_IDS must list the numeric IDs of the trigger voice channels, "
+            "separated by commas."
+        ) from None
+
+    return Settings(
+        token=token,
+        trigger_channel_ids=trigger_channel_ids,
+        database_path=Path(os.getenv("DATABASE_PATH", "bot.db")),
+    )
+
+
+def build_use_cases(
+    client: TempVoiceClient, repository: ChannelRepository, trigger_channel_ids: frozenset[int]
+) -> UseCases:
+    platform = DiscordVoicePlatform(client)
+    muted_guests = InMemoryMutedGuests()
+    close_empty_channel = CloseEmptyChannel(platform=platform, repository=repository)
+    return UseCases(
+        create_channel=CreateChannel(
+            platform=platform, repository=repository, trigger_channel_ids=trigger_channel_ids
+        ),
+        rename_channel=RenameChannel(platform=platform, repository=repository),
+        set_user_limit=SetUserLimit(platform=platform, repository=repository),
+        kick_guest=KickGuest(platform=platform, repository=repository),
+        lock_channel=LockChannel(platform=platform, repository=repository),
+        unlock_channel=UnlockChannel(platform=platform, repository=repository),
+        mute_guest=MuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
+        unmute_guest=UnmuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
+        close_empty_channel=close_empty_channel,
+        end_deleted_channel=EndDeletedChannel(repository=repository),
+        reconcile=Reconcile(repository=repository, close_empty_channel=close_empty_channel),
+        release_mute=ReleaseMute(platform=platform, muted_guests=muted_guests),
+        find_hosted_channel=FindHostedChannel(platform=platform, repository=repository),
+        get_hosted_channel=GetHostedChannel(platform=platform, repository=repository),
+        list_guests=ListGuests(platform=platform, repository=repository, muted_guests=muted_guests),
+    )
+
+
+async def run(settings: Settings) -> None:
+    repository = await SqliteChannelRepository.open(settings.database_path)
+    try:
+        client = TempVoiceClient(trigger_channel_ids=settings.trigger_channel_ids)
+        client.use_cases = build_use_cases(client, repository, settings.trigger_channel_ids)
+        async with client:
+            await client.start(settings.token)
+    finally:
+        await repository.close()
+
+
+def main() -> None:
+    settings = load_settings()
+    discord.utils.setup_logging()
+    try:
+        asyncio.run(run(settings))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
