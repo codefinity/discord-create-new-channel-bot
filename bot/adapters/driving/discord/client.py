@@ -10,6 +10,7 @@ import discord
 from bot.adapters.driving.discord.ui.create_channel import (
     NamingPromptView,
     count_down,
+    post_bug_report_reminder,
     post_naming_prompt,
 )
 from bot.adapters.driving.discord.ui.host_controls import HostControlsView
@@ -30,13 +31,18 @@ MAX_RATE_LIMIT_WAIT = 30.0
 
 
 class TempVoiceClient(discord.Client):
-    def __init__(self, *, trigger_channel_ids: frozenset[int]) -> None:
+    def __init__(
+        self, *, trigger_channel_ids: frozenset[int], bug_report_channel_id: int | None = None
+    ) -> None:
         intents = discord.Intents.none()
         intents.guilds = True  # channels and categories
         intents.voice_states = True  # who joins and leaves voice channels
         refuse_early_only_when_exhausted()
         super().__init__(intents=intents, max_ratelimit_timeout=MAX_RATE_LIMIT_WAIT)
         self.trigger_channel_ids = trigger_channel_ids
+        # Where members are asked to report bugs, in each new channel's text
+        # chat. None (not set in .env) leaves the reminder out.
+        self.bug_report_channel_id = bug_report_channel_id
         self._use_cases: UseCases | None = None
         # The notice posted in a trigger channel for a member who got no channel
         # there, so it can be removed when they leave. A member is in one voice
@@ -76,6 +82,19 @@ class TempVoiceClient(discord.Client):
                 log.error(
                     "Trigger channel %s in TRIGGER_CHANNEL_IDS is not a voice channel the bot can see",
                     channel_id,
+                )
+        if self.bug_report_channel_id is not None:
+            report_channel = self.get_channel(self.bug_report_channel_id)
+            if isinstance(report_channel, discord.abc.GuildChannel):
+                log.info(
+                    "Pointing members to %r in %r for bug reports",
+                    report_channel.name,
+                    report_channel.guild.name,
+                )
+            else:
+                log.error(
+                    "Channel %s in BUG_REPORT_CHANNEL_ID is not a channel the bot can see",
+                    self.bug_report_channel_id,
                 )
         # Channels may have emptied or been deleted while the bot was offline.
         await _log_failure("reconcile channels", self.use_cases.reconcile.execute())
@@ -146,6 +165,7 @@ class TempVoiceClient(discord.Client):
         try:
             if not isinstance(channel, discord.VoiceChannel):
                 raise LookupError(f"Voice channel {channel_id} not found")
+            await self._post_bug_report_reminder(channel)
             prompt = await post_naming_prompt(channel, member, deadline)
         except (discord.HTTPException, LookupError):
             log.exception(
@@ -156,6 +176,25 @@ class TempVoiceClient(discord.Client):
         # The countdown runs whether or not the prompt could be posted: a
         # channel whose host has not named it in time is deleted either way.
         self._start_countdown(channel_id, deadline, prompt)
+
+    async def _post_bug_report_reminder(self, channel: discord.VoiceChannel) -> None:
+        """Point the channel's members to the bug report channel, if it is in the same server.
+
+        A link to a channel in another server would not work, so the reminder
+        is left out there. A failure is only logged, so the naming prompt still
+        follows.
+        """
+        if self.bug_report_channel_id is None:
+            return
+        report_channel = self.get_channel(self.bug_report_channel_id)
+        if not isinstance(report_channel, discord.abc.GuildChannel):
+            return  # on_ready has logged it.
+        if report_channel.guild.id != channel.guild.id:
+            return
+        try:
+            await post_bug_report_reminder(channel, report_channel.id)
+        except discord.HTTPException:
+            log.warning("Could not post the bug report reminder in channel %s", channel.id, exc_info=True)
 
     def _start_countdown(
         self, channel_id: int, deadline: datetime, prompt: discord.Message | None

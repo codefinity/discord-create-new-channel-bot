@@ -19,6 +19,7 @@ from bot.adapters.driven.sqlite.channel_repository import SqliteChannelRepositor
 from bot.adapters.driving.discord.client import TempVoiceClient
 from bot.adapters.driving.discord.use_cases import UseCases
 from bot.core.ports.driven.channel_repository import ChannelRepository
+from bot.core.use_cases.commands.close_channel import CloseChannel
 from bot.core.use_cases.commands.close_empty_channel import CloseEmptyChannel
 from bot.core.use_cases.commands.close_unnamed_channel import CloseUnnamedChannel
 from bot.core.use_cases.commands.create_channel import CreateChannel
@@ -41,6 +42,7 @@ from bot.core.use_cases.queries.list_guests import ListGuests
 class Settings:
     token: str
     trigger_channel_ids: frozenset[int]
+    bug_report_channel_id: int | None
     database_path: Path
 
 
@@ -53,6 +55,16 @@ def parse_channel_ids(raw: str) -> frozenset[int]:
     if not entries or not all(entry.isdecimal() for entry in entries):
         raise ValueError(f"not a list of channel IDs: {raw!r}")
     return frozenset(int(entry) for entry in entries)
+
+
+def parse_optional_channel_id(raw: str) -> int | None:
+    """Parse one channel ID, or return None if it is blank. Raise ValueError otherwise."""
+    entry = raw.strip()
+    if not entry:
+        return None
+    if not entry.isdecimal():
+        raise ValueError(f"not a channel ID: {raw!r}")
+    return int(entry)
 
 
 def load_settings() -> Settings:
@@ -71,9 +83,17 @@ def load_settings() -> Settings:
             "separated by commas."
         ) from None
 
+    try:
+        bug_report_channel_id = parse_optional_channel_id(os.getenv("BUG_REPORT_CHANNEL_ID", ""))
+    except ValueError:
+        raise SystemExit(
+            "BUG_REPORT_CHANNEL_ID must be the numeric ID of the channel for bug reports, or empty."
+        ) from None
+
     return Settings(
         token=token,
         trigger_channel_ids=trigger_channel_ids,
+        bug_report_channel_id=bug_report_channel_id,
         database_path=Path(os.getenv("DATABASE_PATH", "bot.db")),
     )
 
@@ -95,6 +115,7 @@ def build_use_cases(
         set_name_and_topic=SetNameAndTopic(
             platform=platform, repository=repository, unnamed_channels=unnamed_channels
         ),
+        close_channel=CloseChannel(platform=platform, repository=repository),
         rename_channel=RenameChannel(platform=platform, repository=repository),
         set_user_limit=SetUserLimit(platform=platform, repository=repository),
         kick_guest=KickGuest(platform=platform, repository=repository),
@@ -117,7 +138,10 @@ def build_use_cases(
 async def run(settings: Settings) -> None:
     repository = await SqliteChannelRepository.open(settings.database_path)
     try:
-        client = TempVoiceClient(trigger_channel_ids=settings.trigger_channel_ids)
+        client = TempVoiceClient(
+            trigger_channel_ids=settings.trigger_channel_ids,
+            bug_report_channel_id=settings.bug_report_channel_id,
+        )
         client.use_cases = build_use_cases(client, repository, settings.trigger_channel_ids)
         async with client:
             await client.start(settings.token)

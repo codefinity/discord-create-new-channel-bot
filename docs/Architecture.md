@@ -36,7 +36,7 @@ Discord only lets a bot open a popup in reply to an interaction, such as a butto
     - `MutedGuests`: remembers which guests the bot has server-muted, and in which channel.
     - `UnnamedChannels`: remembers which new channels are still waiting for their host to name them.
 - `use_cases/`: one folder per use case, split like the driving ports. `host_access.py` holds the host and guest checks that commands and queries share.
-  - `commands/`: one for each feature in Features.md, plus `set_name_and_topic` and `close_unnamed_channel` (feature 1, naming the channel), `reconcile` and `release_mute`.
+  - `commands/`: one for each feature in Features.md, plus `set_name_and_topic`, `close_channel` (the End channel button) and `close_unnamed_channel` (feature 1, naming or ending the channel), `reconcile` and `release_mute`.
   - `queries/`: `get_hosted_channel` and `list_guests`.
   - `host_access.py` and `empty_channels.py` hold rules that several use cases share: the host and guest checks, and closing a channel nobody is in.
 

@@ -20,6 +20,7 @@ from bot.adapters.driving.discord.ui.messages import client_of, refuse, reply, r
 from bot.core.domain.errors import DomainError
 from bot.core.domain.temp_channel import NAME_MAX_LENGTH, NAMING_TIME_LIMIT, TOPIC_MAX_LENGTH
 from bot.core.ports.driving.commands.create_channel import SetNameAndTopicRequest
+from bot.core.ports.driving.commands.host_controls import HostActionRequest
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +28,19 @@ log = logging.getLogger(__name__)
 # messages, so it cannot be redrawn every second.
 COUNTDOWN_STEP = 5  # seconds
 COUNTDOWN_BAR_LENGTH = 10  # squares
+
+
+async def post_bug_report_reminder(channel: discord.VoiceChannel, bug_report_channel_id: int) -> None:
+    """Point the members of a new channel to the channel for bug reports, in a card of its own.
+
+    The mention shows as the channel's name, as a link to it.
+    """
+    embed = discord.Embed(
+        description="In case you find any bugs in the bots, please report it in the "
+        f"<#{bug_report_channel_id}> channel.",
+        colour=discord.Colour.blurple(),
+    )
+    await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
 
 async def post_naming_prompt(
@@ -96,7 +110,7 @@ def naming_prompt_embed(deadline: datetime, now: datetime) -> discord.Embed:
 
 
 class NamingPromptView(discord.ui.View):
-    """The button under the prompt. Its fixed custom ID acts on the channel the prompt is in."""
+    """The buttons under the prompt. Their fixed custom IDs act on the channel the prompt is in."""
 
     def __init__(self) -> None:
         super().__init__(timeout=None)
@@ -110,6 +124,24 @@ class NamingPromptView(discord.ui.View):
         # Refuse anyone but the host before the popup opens.
         if await hosted_channel(interaction) is not None:
             await interaction.response.send_modal(NameAndTopicModal())
+
+    @discord.ui.button(
+        label="End channel",
+        style=discord.ButtonStyle.danger,
+        custom_id="tempvoice:end",
+    )
+    async def end(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        # Acknowledge the click without a visible reply: deleting the channel
+        # deletes its text chat, this message included, so the bot only
+        # replies if it refuses.
+        await interaction.response.defer()
+        request = HostActionRequest(
+            channel_id=cast(int, interaction.channel_id), actor_id=interaction.user.id
+        )
+        try:
+            await client_of(interaction).use_cases.close_channel.execute(request)
+        except DomainError as error:
+            await refuse(interaction, error)
 
     async def on_error(
         self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item[Any], /

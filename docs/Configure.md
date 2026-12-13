@@ -65,6 +65,7 @@ In each of those categories, create a voice channel, for example "➕ Create a c
 
 1. In Discord, open **User Settings > Advanced** and turn on **Developer Mode**.
 2. Right-click each trigger channel and choose **Copy Channel ID**. Together, these IDs make up your `TRIGGER_CHANNEL_IDS`.
+3. If you have a channel where members should report bugs in the bot, copy its ID too, for `BUG_REPORT_CHANNEL_ID`.
 
 ## 4. Fill in the .env file
 
@@ -74,6 +75,7 @@ The bot reads its settings from a file named `.env` in the folder it is started 
 |---|---|---|
 | `DISCORD_TOKEN` | Yes | The token from step 1. |
 | `TRIGGER_CHANNEL_IDS` | Yes | The trigger channels' IDs from step 3, separated by commas. One ID is fine. |
+| `BUG_REPORT_CHANNEL_ID` | No | The ID of the channel for bug reports. Each new channel's text chat then starts with a card saying "In case you find any bugs in the bots, please report it in the #channel channel.", with a link to it. If you have trigger channels in several servers, only the server with this channel gets the message. |
 | `DATABASE_PATH` | No | Where the bot keeps its SQLite database file. The default is `bot.db` in the folder the bot is started from. The bot creates the file, but the folder must already exist. |
 
 For example:
@@ -81,6 +83,7 @@ For example:
 ```sh
 DISCORD_TOKEN=your-bot-token
 TRIGGER_CHANNEL_IDS=123456789012345678,234567890123456789
+BUG_REPORT_CHANNEL_ID=345678901234567890
 DATABASE_PATH=/opt/tempvoice/bot.db
 ```
 
@@ -96,12 +99,18 @@ When the bot starts, it checks the settings and stops if one is wrong:
 |---|---|
 | `DISCORD_TOKEN is not set. Add the bot's token to the .env file.` | Add the token. Check that the file is named `.env` and is in the folder you start the bot from. |
 | `TRIGGER_CHANNEL_IDS must list the numeric IDs of the trigger voice channels, separated by commas.` | Paste the channel IDs only: digits, separated by commas, with no quotes. Check also that the setting is named `TRIGGER_CHANNEL_IDS`, with an S. |
+| `BUG_REPORT_CHANNEL_ID must be the numeric ID of the channel for bug reports, or empty.` | Paste one channel ID only: digits, with no quotes. Or leave the setting out. |
 | `Improper token has been passed.` | The token is wrong, or it was reset. Copy a new one from the **Bot** page. |
 
 Once the bot is connected, it logs one of these for each trigger channel:
 
 - `Watching trigger channel '<name>' in '<server>'`: that trigger channel is set up.
 - `Trigger channel <ID> in TRIGGER_CHANNEL_IDS is not a voice channel the bot can see`: the ID is for a channel that is not a voice channel, or that is in a server the bot isn't in, or that the bot can't view. The other trigger channels still work.
+
+If `BUG_REPORT_CHANNEL_ID` is set, it also logs one of these:
+
+- `Pointing members to '<name>' in '<server>' for bug reports`: the bug report channel is set up.
+- `Channel <ID> in BUG_REPORT_CHANNEL_ID is not a channel the bot can see`: the ID is wrong, or the bot can't view that channel. New channels get no bug report message until you fix it.
 
 ## Fixed settings
 

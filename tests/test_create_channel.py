@@ -19,6 +19,8 @@ from bot.core.ports.driving.commands.create_channel import (
     CreateChannelRequest,
     SetNameAndTopicRequest,
 )
+from bot.core.ports.driving.commands.host_controls import HostActionRequest
+from bot.core.use_cases.commands.close_channel import CloseChannel
 from bot.core.use_cases.commands.close_unnamed_channel import CloseUnnamedChannel
 from bot.core.use_cases.commands.create_channel import CreateChannel
 from bot.core.use_cases.commands.set_name_and_topic import SetNameAndTopic
@@ -450,3 +452,41 @@ def test_refuses_a_channel_deleted_in_discord(platform, repository, new_channel)
     del platform.channels[CHANNEL_ID]
     with pytest.raises(NotATempChannel):
         set_name_and_topic(platform, repository)
+
+
+# --- Ending the channel (the End channel button) ------------------------------
+
+
+def end_channel(platform, repository, actor_id=HOST_ID):
+    use_case = CloseChannel(platform=platform, repository=repository)
+    asyncio.run(use_case.execute(HostActionRequest(channel_id=CHANNEL_ID, actor_id=actor_id)))
+
+
+def test_the_host_ends_the_channel(platform, repository, new_channel):
+    end_channel(platform, repository)
+
+    assert platform.deleted == [CHANNEL_ID]
+    assert repository.ended == [CHANNEL_ID]
+
+
+def test_ending_the_channel_stops_its_countdown(platform, repository, new_channel, unnamed_channels):
+    unnamed_channels.channel_ids.add(CHANNEL_ID)
+
+    end_channel(platform, repository)
+    close_unnamed(platform, repository, unnamed_channels)  # the time runs out later
+
+    assert platform.deleted == [CHANNEL_ID]  # deleted once, by the host
+    assert unnamed_channels.channel_ids == set()
+
+
+def test_a_guest_cannot_end_the_channel(platform, repository, new_channel):
+    with pytest.raises(NotTheHost):
+        end_channel(platform, repository, actor_id=GUEST_ID)
+    assert platform.deleted == [] and repository.ended == []
+
+
+def test_a_channel_that_has_ended_cannot_be_ended_again(platform, repository, new_channel):
+    repository.ended.append(CHANNEL_ID)
+    with pytest.raises(NotATempChannel):
+        end_channel(platform, repository)
+    assert platform.deleted == []

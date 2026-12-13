@@ -90,7 +90,7 @@ chmod 600 .env
 nano .env
 ```
 
-Fill in `DISCORD_TOKEN` and `TRIGGER_CHANNEL_IDS`, as described in [Configure](Configure.md#4-fill-in-the-env-file).
+Fill in `DISCORD_TOKEN` and `TRIGGER_CHANNEL_IDS`, and `BUG_REPORT_CHANNEL_ID` if you want one, as described in [Configure](Configure.md#4-fill-in-the-env-file).
 
 Also set `DATABASE_PATH=/opt/tempvoice/bot.db`. This keeps the database outside the `app` folder, so it is safe when you replace the code.
 

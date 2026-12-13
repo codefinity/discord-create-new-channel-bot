@@ -1,4 +1,4 @@
-"""Command ports for feature 1: creating a channel for a member, then letting them name it."""
+"""Command ports for feature 1: creating a channel for a member, then letting them name it or end it."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -50,4 +50,13 @@ class SetNameAndTopicUseCase(ABC):
         and InvalidChannelName or InvalidTopic: both the name and the topic are
         required. Raises TryAgainLater if Discord refuses the rename (it allows
         two renames every 10 minutes); the topic is then left as it was.
+        """
+
+
+class CloseChannelUseCase(ABC):
+    @abstractmethod
+    async def execute(self, request: HostActionRequest) -> None:
+        """End the channel: delete it, which disconnects everyone in it, and record its end.
+
+        Raises NotATempChannel or NotTheHost unless the actor hosts the channel.
         """

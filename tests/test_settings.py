@@ -1,8 +1,8 @@
-"""Reading the trigger channel IDs from .env."""
+"""Reading the trigger channel IDs and the bug report channel ID from .env."""
 
 import pytest
 
-from main import parse_channel_ids
+from main import parse_channel_ids, parse_optional_channel_id
 
 
 @pytest.mark.parametrize(
@@ -23,3 +23,14 @@ def test_parses_channel_ids(raw, expected):
 def test_refuses_anything_but_channel_ids(raw):
     with pytest.raises(ValueError):
         parse_channel_ids(raw)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("123", 123), (" 123 ", 123), ("", None), ("  ", None)])
+def test_parses_an_optional_channel_id(raw, expected):
+    assert parse_optional_channel_id(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["abc", "123,456", "-5", '"123"'])
+def test_refuses_anything_but_one_channel_id(raw):
+    with pytest.raises(ValueError):
+        parse_optional_channel_id(raw)
