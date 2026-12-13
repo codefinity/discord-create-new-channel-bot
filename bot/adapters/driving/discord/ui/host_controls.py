@@ -60,35 +60,46 @@ class HostControlsView(discord.ui.View):
     def __init__(self) -> None:
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="Rename", custom_id="tempvoice:rename", row=0)
+    # Discord shows each button's emoji before its label.
+    @discord.ui.button(label="Rename", emoji="\u270f\ufe0f", custom_id="tempvoice:rename", row=0)  # ✏️
     async def rename(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         channel = await hosted_channel(interaction)
         if channel is not None:
             await interaction.response.send_modal(RenameModal(channel.name))
 
-    @discord.ui.button(label="Set limit", custom_id="tempvoice:limit", row=0)
+    @discord.ui.button(label="Set limit", emoji="\N{BUSTS IN SILHOUETTE}", custom_id="tempvoice:limit", row=0)
     async def set_limit(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         channel = await hosted_channel(interaction)
         if channel is not None:
             await interaction.response.send_modal(UserLimitModal(channel.user_limit))
 
-    @discord.ui.button(label="Lock", custom_id="tempvoice:lock", row=0)
+    @discord.ui.button(label="Lock", emoji="\N{LOCK}", custom_id="tempvoice:lock", row=0)
     async def lock(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await _set_locked(interaction, locked=True)
 
-    @discord.ui.button(label="Unlock", custom_id="tempvoice:unlock", row=0)
+    @discord.ui.button(label="Unlock", emoji="\N{OPEN LOCK}", custom_id="tempvoice:unlock", row=0)
     async def unlock(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await _set_locked(interaction, locked=False)
 
-    @discord.ui.button(label="Kick", style=discord.ButtonStyle.danger, custom_id="tempvoice:kick", row=1)
+    @discord.ui.button(
+        label="Kick",
+        emoji="\N{WOMANS BOOTS}",
+        style=discord.ButtonStyle.danger,
+        custom_id="tempvoice:kick",
+        row=1,
+    )
     async def kick(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await _pick_guest(interaction, KICK)
 
-    @discord.ui.button(label="Mute", custom_id="tempvoice:mute", row=1)
+    @discord.ui.button(
+        label="Mute", emoji="\N{SPEAKER WITH CANCELLATION STROKE}", custom_id="tempvoice:mute", row=1
+    )
     async def mute(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await _pick_guest(interaction, MUTE)
 
-    @discord.ui.button(label="Unmute", custom_id="tempvoice:unmute", row=1)
+    @discord.ui.button(
+        label="Unmute", emoji="\N{SPEAKER WITH THREE SOUND WAVES}", custom_id="tempvoice:unmute", row=1
+    )
     async def unmute(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await _pick_guest(interaction, UNMUTE)
 
