@@ -19,7 +19,7 @@ from bot.adapters.driving.discord.ui.messages import (
 )
 from bot.adapters.driving.discord.use_cases import UseCases
 from bot.core.domain.errors import DomainError, InvalidUserLimit
-from bot.core.domain.temp_channel import NAME_MAX_LENGTH, USER_LIMIT_MAX
+from bot.core.domain.temp_channel import NAME_MAX_LENGTH, ROOM_ICON, USER_LIMIT_MAX
 from bot.core.ports.driving.commands.host_controls import (
     GuestActionRequest,
     HostActionRequest,
@@ -103,6 +103,16 @@ class HostControlsView(discord.ui.View):
     async def unmute(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await _pick_guest(interaction, UNMUTE)
 
+    @discord.ui.button(
+        label="End Room",
+        emoji="\N{OCTAGONAL SIGN}",
+        style=discord.ButtonStyle.danger,
+        custom_id="tempvoice:endroom",
+        row=1,
+    )
+    async def end_room(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await end_channel(interaction)
+
     async def on_error(
         self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item[Any], /
     ) -> None:
@@ -123,6 +133,18 @@ async def hosted_channel(interaction: discord.Interaction) -> HostedChannel | No
     except DomainError as error:
         await refuse(interaction, error)
         return None
+
+
+async def end_channel(interaction: discord.Interaction) -> None:
+    """Delete the channel if the member is its host, for the naming prompt and the panel."""
+    # Acknowledge the click without a visible reply: deleting the channel
+    # deletes its text chat, the clicked message included, so the bot only
+    # replies if it refuses.
+    await interaction.response.defer()
+    try:
+        await client_of(interaction).use_cases.close_channel.execute(_host_request(interaction))
+    except DomainError as error:
+        await refuse(interaction, error)
 
 
 # --- Features 6 and 7: lock and unlock ----------------------------------------
@@ -152,7 +174,13 @@ class RenameModal(discord.ui.Modal, title="Rename your channel"):
         self.new_name: discord.ui.TextInput = discord.ui.TextInput(
             default=current_name[:NAME_MAX_LENGTH], min_length=1, max_length=NAME_MAX_LENGTH
         )
-        self.add_item(discord.ui.Label(text="New name", component=self.new_name))
+        self.add_item(
+            discord.ui.Label(
+                text="New name",
+                description=f"The bot puts {ROOM_ICON} in front of it.",
+                component=self.new_name,
+            )
+        )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)

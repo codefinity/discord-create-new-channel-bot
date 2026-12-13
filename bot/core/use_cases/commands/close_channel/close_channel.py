@@ -1,4 +1,4 @@
-"""Feature 1: the host ends their channel with the End channel button."""
+"""Feature 1: the host ends their channel with an End Room button."""
 
 from bot.core.ports.driven.channel_repository import ChannelRepository
 from bot.core.ports.driven.voice_platform import VoicePlatform

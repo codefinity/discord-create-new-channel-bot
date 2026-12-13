@@ -39,9 +39,17 @@ def rename(platform, repository, name, actor_id=HOST_ID):
     return asyncio.run(use_case.execute(RenameChannelRequest(CHANNEL_ID, actor_id, name)))
 
 
-def test_rename_renames_the_channel_and_returns_the_trimmed_name(platform, repository):
-    assert rename(platform, repository, "  Movie night  ") == "Movie night"
-    assert platform.channels[CHANNEL_ID]["name"] == "Movie night"
+def test_rename_renames_the_channel_and_returns_the_name_with_the_icon(platform, repository):
+    assert rename(platform, repository, "  Movie night  ") == "🏠Movie night"
+    assert platform.channels[CHANNEL_ID]["name"] == "🏠Movie night"
+
+
+def test_rename_does_not_double_an_icon_the_host_types(platform, repository):
+    assert rename(platform, repository, "🏠Movie night") == "🏠Movie night"
+
+
+def test_rename_accepts_98_characters_after_the_icon(platform, repository):
+    assert rename(platform, repository, "x" * 98) == "🏠" + "x" * 98
 
 
 def test_rename_keeps_the_original_name_in_the_database(platform, repository):
@@ -55,7 +63,7 @@ def test_rename_refuses_a_guest(platform, repository):
     assert platform.channels[CHANNEL_ID]["name"] == "Chill room"
 
 
-@pytest.mark.parametrize("name", ["", "   ", "x" * 101])
+@pytest.mark.parametrize("name", ["", "   ", "🏠", "x" * 99])
 def test_rename_refuses_an_invalid_name(platform, repository, name):
     with pytest.raises(InvalidChannelName):
         rename(platform, repository, name)

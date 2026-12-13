@@ -113,28 +113,33 @@ class DiscordVoicePlatform(VoicePlatform):
 
     async def set_locked(self, *, channel_id: int, host_id: int, locked: bool) -> None:
         channel = self._voice_channel(channel_id)
+        guild = channel.guild
         category_overwrites: Overwrites = channel.category.overwrites if channel.category else {}
         overwrites = dict(channel.overwrites)
 
         # Locking denies Connect to @everyone and to every role with its own
         # overwrite in the channel, because a role that allows Connect would
-        # still get in. It allows Connect to the host, so they can rejoin.
+        # still get in. It allows Connect to the host, so they can rejoin, and
+        # to the bot: its own roles lose Connect too, and Discord answers every
+        # request about a voice channel the bot cannot connect to with Missing
+        # Access, so the bot could no longer unlock, rename or even delete it.
+        # A member's own overwrite beats every role's.
         # Unlocking sets Connect for each of them back to the category's value.
-        roles = {channel.guild.default_role}
+        roles = {guild.default_role}
         roles.update(target for target in overwrites if isinstance(target, discord.Role))
         for role in roles:
-            overwrite = overwrites.get(role) or discord.PermissionOverwrite()
-            overwrite.connect = False if locked else _category_connect(category_overwrites, role.id)
-            overwrites[role] = overwrite
+            connect = False if locked else _category_connect(category_overwrites, role.id)
+            _set_connect(overwrites, role, connect)
 
         host = (
             _target_with_id(overwrites, host_id)
-            or channel.guild.get_member(host_id)
+            or guild.get_member(host_id)
             or discord.Object(id=host_id, type=discord.Member)
         )
-        overwrite = overwrites.get(host) or discord.PermissionOverwrite()
-        overwrite.connect = True if locked else _category_connect(category_overwrites, host_id)
-        overwrites[host] = overwrite
+        bot = _target_with_id(overwrites, guild.me.id) or guild.me
+        for member in (host, bot):
+            connect = True if locked else _category_connect(category_overwrites, member.id)
+            _set_connect(overwrites, member, connect)
 
         await _within_rate_limit(
             channel.edit(
@@ -199,6 +204,12 @@ async def _within_rate_limit[T](change: Awaitable[T]) -> T:
 
 def _target_with_id(overwrites: Overwrites, target_id: int) -> Any:
     return next((target for target in overwrites if target.id == target_id), None)
+
+
+def _set_connect(overwrites: dict[Any, discord.PermissionOverwrite], target: Any, connect: bool | None) -> None:
+    overwrite = overwrites.get(target) or discord.PermissionOverwrite()
+    overwrite.connect = connect
+    overwrites[target] = overwrite
 
 
 def _category_connect(category_overwrites: Overwrites, target_id: int) -> bool | None:

@@ -1,6 +1,7 @@
 """Features 3 and 4: the channel's current name and user limit, to fill in the host's popups."""
 
 from bot.core.domain.errors import NotATempChannel
+from bot.core.domain.temp_channel import without_icon
 from bot.core.ports.driven.channel_repository import ChannelRepository
 from bot.core.ports.driven.voice_platform import VoicePlatform
 from bot.core.ports.driving.queries.host_controls import (
@@ -24,5 +25,7 @@ class GetHostedChannel(GetHostedChannelUseCase):
         if state is None:
             raise NotATempChannel  # Deleted, and its end not recorded yet.
         return HostedChannel(
-            channel_id=channel.channel_id, name=state.name, user_limit=state.user_limit
+            channel_id=channel.channel_id,
+            name=without_icon(state.name),
+            user_limit=state.user_limit,
         )

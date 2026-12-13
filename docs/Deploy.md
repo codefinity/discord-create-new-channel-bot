@@ -100,7 +100,7 @@ Also set `DATABASE_PATH=/opt/tempvoice/bot.db`. This keeps the database outside 
 .venv/bin/python main.py
 ```
 
-When the bot logs `Watching trigger channel '<name>' in '<server>'` for each trigger channel, join one of them in Discord. The bot should create a voice channel called "<your name>'s Room", move you into it, and post a countdown in its text chat.
+When the bot logs `Watching trigger channel '<name>' in '<server>'` for each trigger channel, join one of them in Discord. The bot should create a voice channel called "🏠<your name>'s Room", move you into it, and post a countdown in its text chat.
 
 Press **Ctrl+C** to stop the bot, then type `exit` to leave the bot user's shell.
 

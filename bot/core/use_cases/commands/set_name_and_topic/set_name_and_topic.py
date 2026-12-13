@@ -1,7 +1,7 @@
 """Feature 1, once the channel exists: its host chooses its name and topic."""
 
 from bot.core.domain.errors import NotATempChannel
-from bot.core.domain.temp_channel import clean_name, clean_topic
+from bot.core.domain.temp_channel import clean_topic, room_name
 from bot.core.ports.driven.channel_repository import ChannelRepository
 from bot.core.ports.driven.unnamed_channels import UnnamedChannels
 from bot.core.ports.driven.voice_platform import VoicePlatform
@@ -26,7 +26,7 @@ class SetNameAndTopic(SetNameAndTopicUseCase):
 
     async def execute(self, request: SetNameAndTopicRequest) -> str:
         channel = await require_host(self._repository, request.channel_id, request.actor_id)
-        name = clean_name(request.name)
+        name = room_name(request.name)
         topic = clean_topic(request.topic)
         state = await self._platform.get_channel_state(channel.channel_id)
         if state is None:

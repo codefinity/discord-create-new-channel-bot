@@ -15,12 +15,20 @@ from typing import Any, cast
 
 import discord
 
-from bot.adapters.driving.discord.ui.host_controls import hosted_channel, post_control_panel
+from bot.adapters.driving.discord.ui.host_controls import (
+    end_channel,
+    hosted_channel,
+    post_control_panel,
+)
 from bot.adapters.driving.discord.ui.messages import client_of, refuse, reply, report_failure
 from bot.core.domain.errors import DomainError
-from bot.core.domain.temp_channel import NAME_MAX_LENGTH, NAMING_TIME_LIMIT, TOPIC_MAX_LENGTH
+from bot.core.domain.temp_channel import (
+    NAME_MAX_LENGTH,
+    NAMING_TIME_LIMIT,
+    ROOM_ICON,
+    TOPIC_MAX_LENGTH,
+)
 from bot.core.ports.driving.commands.create_channel import SetNameAndTopicRequest
-from bot.core.ports.driving.commands.host_controls import HostActionRequest
 
 log = logging.getLogger(__name__)
 
@@ -117,6 +125,7 @@ class NamingPromptView(discord.ui.View):
 
     @discord.ui.button(
         label="Change name and topic",
+        emoji="\N{MEMO}",
         style=discord.ButtonStyle.primary,
         custom_id="tempvoice:name",
     )
@@ -126,22 +135,13 @@ class NamingPromptView(discord.ui.View):
             await interaction.response.send_modal(NameAndTopicModal())
 
     @discord.ui.button(
-        label="End channel",
+        label="End Room",
+        emoji="\N{OCTAGONAL SIGN}",
         style=discord.ButtonStyle.danger,
         custom_id="tempvoice:end",
     )
     async def end(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        # Acknowledge the click without a visible reply: deleting the channel
-        # deletes its text chat, this message included, so the bot only
-        # replies if it refuses.
-        await interaction.response.defer()
-        request = HostActionRequest(
-            channel_id=cast(int, interaction.channel_id), actor_id=interaction.user.id
-        )
-        try:
-            await client_of(interaction).use_cases.close_channel.execute(request)
-        except DomainError as error:
-            await refuse(interaction, error)
+        await end_channel(interaction)
 
     async def on_error(
         self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item[Any], /
@@ -163,7 +163,13 @@ class NameAndTopicModal(discord.ui.Modal, title="Name your channel"):
             min_length=1,
             max_length=TOPIC_MAX_LENGTH,
         )
-        self.add_item(discord.ui.Label(text="Channel name", component=self.channel_name))
+        self.add_item(
+            discord.ui.Label(
+                text="Channel name",
+                description=f"The bot puts {ROOM_ICON} in front of it.",
+                component=self.channel_name,
+            )
+        )
         self.add_item(
             discord.ui.Label(
                 text="Topic",

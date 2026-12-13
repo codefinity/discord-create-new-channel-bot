@@ -36,7 +36,7 @@ class HostedChannel:
     """The channel's current settings, to fill in the host's popups."""
 
     channel_id: int
-    name: str
+    name: str  # without the room icon, which the bot adds to every name
     user_limit: int
 
 

@@ -72,7 +72,7 @@ def test_creates_a_channel_named_after_the_member_saves_the_host_and_moves_them_
 
     assert platform.created[channel_id] == {
         "guild_id": GUILD_ID,
-        "name": "Nikhil's Room",
+        "name": "🏠Nikhil's Room",
         "user_limit": 5,
         "in_category_of": TRIGGER_ID,
     }
@@ -81,7 +81,7 @@ def test_creates_a_channel_named_after_the_member_saves_the_host_and_moves_them_
             channel_id=channel_id,
             guild_id=GUILD_ID,
             host_id=MEMBER_ID,
-            name="Nikhil's Room",
+            name="🏠Nikhil's Room",
             topic=None,
         )
     ]
@@ -92,13 +92,13 @@ def test_creates_a_channel_named_after_the_member_saves_the_host_and_moves_them_
 @pytest.mark.parametrize(
     ("member_name", "channel_name"),
     [
-        ("Nikhil", "Nikhil's Room"),
-        ("  Nikhil  ", "Nikhil's Room"),
-        ("x" * 120, "x" * 93 + "'s Room"),  # 100 characters in all
-        ("   ", "Room"),
+        ("Nikhil", "🏠Nikhil's Room"),
+        ("  Nikhil  ", "🏠Nikhil's Room"),
+        ("x" * 120, "🏠" + "x" * 91 + "'s Room"),  # 98 characters after the icon
+        ("   ", "🏠Room"),
     ],
 )
-def test_the_temporary_name_is_trimmed_cut_to_100_characters_and_never_blank(
+def test_the_temporary_name_has_the_icon_and_is_trimmed_cut_to_fit_and_never_blank(
     platform, repository, member_name, channel_name
 ):
     channel_id = create(platform, repository, member_name=member_name)
@@ -323,7 +323,7 @@ def test_forgets_an_unnamed_channel_that_has_already_ended(platform, repository,
 def new_channel(platform, repository):
     """A channel just created for the host, with its temporary name."""
     channel = open_channel(platform, repository)
-    platform.channels[CHANNEL_ID]["name"] = "Nikhil's Room"
+    platform.channels[CHANNEL_ID]["name"] = "🏠Nikhil's Room"
     return channel
 
 
@@ -344,9 +344,10 @@ def set_name_and_topic(
     return asyncio.run(use_case.execute(request))
 
 
-def test_sets_the_name_and_topic_and_returns_the_trimmed_name(platform, repository, new_channel):
-    assert set_name_and_topic(platform, repository, "  Movie night  ", "  Bring snacks  ") == "Movie night"
-    assert platform.channels[CHANNEL_ID]["name"] == "Movie night"
+def test_sets_the_name_with_the_icon_and_the_topic(platform, repository, new_channel):
+    name = set_name_and_topic(platform, repository, "  Movie night  ", "  Bring snacks  ")
+    assert name == "🏠Movie night"
+    assert platform.channels[CHANNEL_ID]["name"] == "🏠Movie night"
     assert platform.channels[CHANNEL_ID]["topic"] == "Bring snacks"
 
 
@@ -358,21 +359,26 @@ def test_keeps_the_name_it_was_created_with_in_the_database(platform, repository
 def test_keeping_the_name_does_not_spend_a_rename(platform, repository, new_channel):
     platform.rate_limited = True  # a rename would raise TryAgainLater
 
-    assert set_name_and_topic(platform, repository, name="Nikhil's Room") == "Nikhil's Room"
+    assert set_name_and_topic(platform, repository, name="Nikhil's Room") == "🏠Nikhil's Room"
     assert platform.channels[CHANNEL_ID]["topic"] == "Late-night chat"
 
 
-def test_accepts_a_name_of_100_characters_and_a_topic_of_500(platform, repository, new_channel):
-    set_name_and_topic(platform, repository, name="x" * 100, topic="y" * 500)
-    assert platform.channels[CHANNEL_ID]["name"] == "x" * 100
+def test_an_icon_the_host_types_is_not_doubled(platform, repository, new_channel):
+    assert set_name_and_topic(platform, repository, name="🏠 Movie night") == "🏠Movie night"
+    assert platform.channels[CHANNEL_ID]["name"] == "🏠Movie night"
+
+
+def test_accepts_a_name_of_98_characters_and_a_topic_of_500(platform, repository, new_channel):
+    set_name_and_topic(platform, repository, name="x" * 98, topic="y" * 500)
+    assert platform.channels[CHANNEL_ID]["name"] == "🏠" + "x" * 98
     assert platform.channels[CHANNEL_ID]["topic"] == "y" * 500
 
 
-@pytest.mark.parametrize("name", ["", "   ", "x" * 101])
+@pytest.mark.parametrize("name", ["", "   ", "🏠", "x" * 99])
 def test_refuses_an_invalid_name_and_changes_nothing(platform, repository, new_channel, name):
     with pytest.raises(InvalidChannelName):
         set_name_and_topic(platform, repository, name=name)
-    assert platform.channels[CHANNEL_ID]["name"] == "Nikhil's Room"
+    assert platform.channels[CHANNEL_ID]["name"] == "🏠Nikhil's Room"
     assert "topic" not in platform.channels[CHANNEL_ID]
 
 
@@ -382,14 +388,14 @@ def test_requires_a_topic_of_at_most_500_characters_and_changes_nothing(
 ):
     with pytest.raises(InvalidTopic):
         set_name_and_topic(platform, repository, topic=topic)
-    assert platform.channels[CHANNEL_ID]["name"] == "Nikhil's Room"
+    assert platform.channels[CHANNEL_ID]["name"] == "🏠Nikhil's Room"
     assert "topic" not in platform.channels[CHANNEL_ID]
 
 
 def test_refuses_a_guest(platform, repository, new_channel):
     with pytest.raises(NotTheHost):
         set_name_and_topic(platform, repository, actor_id=GUEST_ID)
-    assert platform.channels[CHANNEL_ID]["name"] == "Nikhil's Room"
+    assert platform.channels[CHANNEL_ID]["name"] == "🏠Nikhil's Room"
     assert "topic" not in platform.channels[CHANNEL_ID]
 
 
@@ -454,7 +460,7 @@ def test_refuses_a_channel_deleted_in_discord(platform, repository, new_channel)
         set_name_and_topic(platform, repository)
 
 
-# --- Ending the channel (the End channel button) ------------------------------
+# --- Ending the channel (the End Room buttons) ---------------------------------
 
 
 def end_channel(platform, repository, actor_id=HOST_ID):

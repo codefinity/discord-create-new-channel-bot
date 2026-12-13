@@ -21,7 +21,7 @@ Discord adapter (`adapters/driving/discord/`), which calls the core only through
   - The bot connects (`on_ready`), which runs the reconcile use case.
 - UI: Discord embeds, buttons and popups (modals). The UI has its own folder, `adapters/driving/discord/ui/`, with one module per feature, kept apart from the event handlers. It is still part of this adapter: like the event handlers, it calls the core only through driving ports.
 
-Discord only lets a bot open a popup in reply to an interaction, such as a button click. Joining a voice channel is not an interaction. So the bot creates the channel with a temporary name ("<host>'s Room"), and posts a button in it that opens the popup for its name and topic (see Features.md). For the same reason, when the bot creates no channel for a member, it tells them in the trigger channel's text chat, and deletes that message when they leave.
+Discord only lets a bot open a popup in reply to an interaction, such as a button click. Joining a voice channel is not an interaction. So the bot creates the channel with a temporary name ("🏠<host>'s Room"), and posts a button in it that opens the popup for its name and topic (see Features.md). For the same reason, when the bot creates no channel for a member, it tells them in the trigger channel's text chat, and deletes that message when they leave.
 
 ## Core
 
@@ -36,7 +36,7 @@ Discord only lets a bot open a popup in reply to an interaction, such as a butto
     - `MutedGuests`: remembers which guests the bot has server-muted, and in which channel.
     - `UnnamedChannels`: remembers which new channels are still waiting for their host to name them.
 - `use_cases/`: one folder per use case, split like the driving ports. `host_access.py` holds the host and guest checks that commands and queries share.
-  - `commands/`: one for each feature in Features.md, plus `set_name_and_topic`, `close_channel` (the End channel button) and `close_unnamed_channel` (feature 1, naming or ending the channel), `reconcile` and `release_mute`.
+  - `commands/`: one for each feature in Features.md, plus `set_name_and_topic`, `close_channel` (the End Room buttons) and `close_unnamed_channel` (feature 1, naming or ending the channel), `reconcile` and `release_mute`.
   - `queries/`: `get_hosted_channel` and `list_guests`.
   - `host_access.py` and `empty_channels.py` hold rules that several use cases share: the host and guest checks, and closing a channel nobody is in.
 

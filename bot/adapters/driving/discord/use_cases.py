@@ -39,7 +39,7 @@ class UseCases:
     # Feature 1
     create_channel: CreateChannelUseCase
     set_name_and_topic: SetNameAndTopicUseCase
-    close_channel: CloseChannelUseCase  # the End channel button
+    close_channel: CloseChannelUseCase  # the End Room buttons
     # Features 3 to 9
     rename_channel: RenameChannelUseCase
     set_user_limit: SetUserLimitUseCase

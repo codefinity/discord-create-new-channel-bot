@@ -68,7 +68,7 @@ Then fill in the values, as described in [Configure](Configure.md#4-fill-in-the-
 uv run main.py
 ```
 
-The bot logs its progress in the terminal. When it is ready, it logs `Watching trigger channel '<name>' in '<server>'` for each trigger channel. To check that it works, join a trigger channel in Discord: the bot should create a voice channel called "<your name>'s Room", move you into it, and post a countdown in its text chat.
+The bot logs its progress in the terminal. When it is ready, it logs `Watching trigger channel '<name>' in '<server>'` for each trigger channel. To check that it works, join a trigger channel in Discord: the bot should create a voice channel called "🏠<your name>'s Room", move you into it, and post a countdown in its text chat.
 
 The bot creates its database, `bot.db`, in the project folder, unless `DATABASE_PATH` says otherwise.
 
