@@ -360,13 +360,6 @@ def test_keeping_the_name_does_not_spend_a_rename(platform, repository, new_chan
     assert platform.channels[CHANNEL_ID]["topic"] == "Late-night chat"
 
 
-@pytest.mark.parametrize("topic", [None, "", "   "])
-def test_a_blank_topic_leaves_the_topic_alone(platform, repository, new_channel, topic):
-    set_name_and_topic(platform, repository, topic=topic)
-    assert platform.channels[CHANNEL_ID]["name"] == "Chill room"
-    assert "topic" not in platform.channels[CHANNEL_ID]
-
-
 def test_accepts_a_name_of_100_characters_and_a_topic_of_500(platform, repository, new_channel):
     set_name_and_topic(platform, repository, name="x" * 100, topic="y" * 500)
     assert platform.channels[CHANNEL_ID]["name"] == "x" * 100
@@ -381,9 +374,12 @@ def test_refuses_an_invalid_name_and_changes_nothing(platform, repository, new_c
     assert "topic" not in platform.channels[CHANNEL_ID]
 
 
-def test_refuses_a_topic_over_500_characters_and_changes_nothing(platform, repository, new_channel):
+@pytest.mark.parametrize("topic", ["", "   ", "y" * 501])
+def test_requires_a_topic_of_at_most_500_characters_and_changes_nothing(
+    platform, repository, new_channel, topic
+):
     with pytest.raises(InvalidTopic):
-        set_name_and_topic(platform, repository, topic="y" * 501)
+        set_name_and_topic(platform, repository, topic=topic)
     assert platform.channels[CHANNEL_ID]["name"] == "Nikhil's Room"
     assert "topic" not in platform.channels[CHANNEL_ID]
 
@@ -430,6 +426,7 @@ def test_the_countdown_stops_even_if_discord_refuses_the_rename(
     [
         ({"actor_id": GUEST_ID}, NotTheHost),
         ({"name": "   "}, InvalidChannelName),
+        ({"topic": "   "}, InvalidTopic),
         ({"topic": "y" * 501}, InvalidTopic),
     ],
 )

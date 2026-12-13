@@ -6,7 +6,7 @@ This Discord bot lets members create their own voice channels when they need the
 
 1. A member joins a **trigger channel**, one of the voice channels you choose. The bot creates a voice channel called "<their name>'s Room" in that trigger channel's category, with the category's permissions and a user limit of 5. It moves the member into the channel and makes them its host.
 2. In the new channel's text chat, the bot posts a message that asks the host to name the channel, with a countdown: the host has **2 minutes**. A bar of coloured squares shrinks and turns from green to yellow to red, next to the time left, redrawn every 5 seconds.
-3. The host clicks **Change name and topic**. A popup asks for the channel's name and topic, and the bot applies them when the host clicks **Submit**. Voice channels have no topic, so the bot shows the topic as the channel's status, under its name. The bot then replaces the message with a control panel.
+3. The host clicks **Change name and topic**. A popup asks for the channel's name and topic, both required, and the bot applies them when the host clicks **Submit**. Voice channels have no topic, so the bot shows the topic as the channel's status, under its name. The bot then replaces the message with a control panel.
 4. If the host hasn't submitted the popup when the 2 minutes are up, the bot deletes the channel, and everyone in it is disconnected.
 5. When everyone has left, the bot deletes the channel.
 

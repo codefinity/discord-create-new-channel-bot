@@ -48,12 +48,15 @@ def clean_name(raw: str) -> str:
     return name
 
 
-def clean_topic(raw: str | None) -> str | None:
-    """Return the topic without surrounding spaces (None if blank), or raise InvalidTopic."""
-    topic = (raw or "").strip()
-    if len(topic) > TOPIC_MAX_LENGTH:
+def clean_topic(raw: str) -> str:
+    """Return the topic without surrounding spaces, or raise InvalidTopic.
+
+    A topic is required when the host names the channel, so a blank one is refused.
+    """
+    topic = raw.strip()
+    if not 1 <= len(topic) <= TOPIC_MAX_LENGTH:
         raise InvalidTopic
-    return topic or None
+    return topic
 
 
 def clean_user_limit(raw: int) -> int:

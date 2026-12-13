@@ -107,9 +107,9 @@ class NamingPromptView(discord.ui.View):
         custom_id="tempvoice:name",
     )
     async def change(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        channel = await hosted_channel(interaction)
-        if channel is not None:
-            await interaction.response.send_modal(NameAndTopicModal(channel.name))
+        # Refuse anyone but the host before the popup opens.
+        if await hosted_channel(interaction) is not None:
+            await interaction.response.send_modal(NameAndTopicModal())
 
     async def on_error(
         self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item[Any], /
@@ -118,24 +118,23 @@ class NamingPromptView(discord.ui.View):
 
 
 class NameAndTopicModal(discord.ui.Modal, title="Name your channel"):
-    """The popup that asks for the channel's name and topic."""
+    """The popup that asks for the channel's name and topic. Both start empty, and both are required."""
 
-    def __init__(self, current_name: str) -> None:
+    def __init__(self) -> None:
         super().__init__()
         self.channel_name: discord.ui.TextInput = discord.ui.TextInput(
-            default=current_name[:NAME_MAX_LENGTH],
             min_length=1,
             max_length=NAME_MAX_LENGTH,
         )
         self.channel_topic: discord.ui.TextInput = discord.ui.TextInput(
             style=discord.TextStyle.paragraph,
-            required=False,
+            min_length=1,
             max_length=TOPIC_MAX_LENGTH,
         )
         self.add_item(discord.ui.Label(text="Channel name", component=self.channel_name))
         self.add_item(
             discord.ui.Label(
-                text="Topic (optional)",
+                text="Topic",
                 description="Shown under the channel's name in the channel list.",
                 component=self.channel_topic,
             )

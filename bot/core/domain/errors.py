@@ -13,7 +13,7 @@ class InvalidChannelName(DomainError):
 
 
 class InvalidTopic(DomainError):
-    """The topic is too long."""
+    """The topic is blank or too long."""
 
 
 class InvalidUserLimit(DomainError):

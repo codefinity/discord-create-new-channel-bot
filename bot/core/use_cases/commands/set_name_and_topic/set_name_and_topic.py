@@ -44,7 +44,5 @@ class SetNameAndTopic(SetNameAndTopicUseCase):
         # has not changed either.
         if name != state.name:
             await self._platform.rename_channel(channel.channel_id, name)
-        # A new channel has no topic, so a blank one needs no change.
-        if topic is not None:
-            await self._platform.set_topic(channel.channel_id, topic)
+        await self._platform.set_topic(channel.channel_id, topic)
         return name

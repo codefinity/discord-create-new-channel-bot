@@ -48,7 +48,7 @@ The core uses a light form of CQRS: use cases that change something (commands) a
 
 - Commands change Discord, the database or the muted guests. They return at most what the caller needs to reply: `CreateChannel` returns the new channel's ID, and `SetNameAndTopic` and `RenameChannel` the name they set.
 - Queries never change anything. They return read models (frozen dataclasses defined with their port, such as `HostedChannel` and `Guest`), not domain entities.
-  - `GetHostedChannel` returns the channel's current name and guest limit, to fill in the Change name and topic, Rename and Set limit popups.
+  - `GetHostedChannel` returns the channel's current name and guest limit, to fill in the Rename and Set limit popups. The Change name and topic button runs it only to refuse anyone but the host before the popup opens; that popup starts empty.
   - `ListGuests` returns the guests the host can pick for Kick, Mute or Unmute. For Unmute it applies the same rule as the `UnmuteGuest` command, so the list never offers a guest that a moderator muted.
 - Every query and every host command checks the host. The UI runs a query first, so it can refuse a member before asking them for input; the command checks again when it runs.
 - The UI does not read Discord to decide what to show. It asks a query, so the rules behind the lists live in the core and are tested there.

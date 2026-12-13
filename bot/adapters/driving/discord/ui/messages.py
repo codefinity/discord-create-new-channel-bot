@@ -38,7 +38,7 @@ def explain(error: DomainError) -> str:
         case InvalidChannelName():
             return f"The channel name must be 1 to {NAME_MAX_LENGTH} characters long."
         case InvalidTopic():
-            return f"The topic can be at most {TOPIC_MAX_LENGTH} characters long."
+            return f"The topic must be 1 to {TOPIC_MAX_LENGTH} characters long."
         case InvalidUserLimit():
             return f"Enter a whole number from 0 to {USER_LIMIT_MAX}. 0 means no limit."
         case NotInTriggerChannel():

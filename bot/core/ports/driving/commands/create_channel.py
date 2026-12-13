@@ -19,7 +19,7 @@ class CreateChannelRequest:
 @dataclass(frozen=True)
 class SetNameAndTopicRequest(HostActionRequest):
     name: str
-    topic: str | None
+    topic: str
 
 
 class CreateChannelUseCase(ABC):
@@ -47,7 +47,7 @@ class SetNameAndTopicUseCase(ABC):
         Once the actor is known to be the host and the name and topic are
         valid, the channel is no longer deleted when its naming time runs out.
         Raises NotATempChannel or NotTheHost unless the actor hosts the channel,
-        and InvalidChannelName or InvalidTopic. Raises TryAgainLater if Discord
-        refuses the rename (it allows two renames every 10 minutes); the topic
-        is then left as it was. A blank topic leaves the channel's topic as it is.
+        and InvalidChannelName or InvalidTopic: both the name and the topic are
+        required. Raises TryAgainLater if Discord refuses the rename (it allows
+        two renames every 10 minutes); the topic is then left as it was.
         """
