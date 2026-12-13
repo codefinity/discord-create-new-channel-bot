@@ -106,6 +106,8 @@ Press **Ctrl+C** to stop the bot, then type `exit` to leave the bot user's shell
 
 ## 7. Run the bot as a service
 
+Run this step as your own user, not in the bot user's shell: the bot's user can't use `sudo`. If you haven't left that shell yet, type `exit`. `whoami` should print your own username, not `tempvoice`.
+
 Create the service file:
 
 ```sh
@@ -198,6 +200,8 @@ Copy `bot-backup.db` somewhere off the server.
 | Problem | Cause and fix |
 |---|---|
 | `systemctl status` shows the service restarting again and again | The bot stops at start-up when a setting is wrong. Find the reason with `journalctl -u tempvoice -n 50`, then see [Check the settings](Configure.md#5-check-the-settings). |
+| `systemctl status` shows `status=200/CHDIR` | The service can't enter its `WorkingDirectory`, so the bot never starts. The code must be in `/opt/tempvoice/app`, as in step 3: the service file's `ProtectHome=yes` hides `/home` from the service, so code under `/home` can't run. Move the code there, repeat step 4 as the bot's user, and use the service file from step 7 unchanged. |
+| `systemctl status` shows `status=203/EXEC` | The service can't run `.venv/bin/python`. Usually `uv python install` and `uv sync` were run as another user, so `.venv` points to a Python that the bot's user can't reach. Delete `.venv` and repeat step 4 in the bot user's shell. |
 | The log says `is not a voice channel the bot can see` | One of the IDs in `TRIGGER_CHANNEL_IDS` is wrong, or the bot can't view that channel. |
 | No channel is created when you join a trigger channel | The log shows `Could not create a channel` and the reason. The bot also tells the member in the trigger channel's text chat, if it can post there; if the log shows `Could not post a notice`, give it Send Messages in that channel. |
 | The new channel has no naming prompt, and is deleted after 2 minutes | The bot can't post in the new channel's text chat. Give it Send Messages and Embed Links in the category. The log shows `Could not post the naming prompt`. |
@@ -205,4 +209,5 @@ Copy `bot-backup.db` somewhere off the server.
 | Members are told `I'm missing a permission I need for that` | The bot lacks a permission in the category, or the category grants a permission the bot doesn't hold. See [Choose a category](Configure.md#choose-a-category). |
 | Members are told `Discord isn't letting me create any more channels in this server` | Discord limits how many channels a bot can create in a server in about a day, to a few thousand. Wait until the time the message gives. If it happens after only a few channels, the bot is missing its workaround for a discord.py bug (`bot/adapters/driving/discord/rate_limits.py`); restarting the bot lets it create one more channel. The log shows `Discord refuses to create more channels`. |
 | Two channels are created for one member | Another copy of the bot is running with the same token, perhaps on your computer. Stop it. |
+| `sudo` asks for the password for `tempvoice` | You are still in the bot user's shell, and that user has no password and can't use `sudo`. Press Ctrl+C, type `exit`, and run the command again as your own user. |
 | `uv: command not found` | uv isn't in `/usr/local/bin`. Repeat step 1. |
